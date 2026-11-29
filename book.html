@@ -154,6 +154,24 @@
         </article>
       </section>
 
+      <!-- My Notes: your own notes, highlights and Gemini explanations you saved -->
+      <section id="myNotes" class="card mynotes hidden">
+        <header class="panel-head">
+          <h3>My Notes</h3>
+          <select id="myNotesScope" class="panel-select" aria-label="Show notes for">
+            <option value="ch">This chapter</option>
+            <option value="all">Whole book</option>
+          </select>
+        </header>
+        <div class="panel-body">
+          <form id="myNoteForm" class="mynote-form">
+            <textarea id="myNoteInput" rows="2" placeholder="Write a note…" aria-label="Write a note"></textarea>
+            <button class="pill-btn" type="submit">Add note</button>
+          </form>
+          <div id="myNotesList" class="mynotes-list"></div>
+        </div>
+      </section>
+
       <!-- Videos for the chapter on screen -->
       <section id="videos" class="card videos hidden">
         <header class="panel-head">

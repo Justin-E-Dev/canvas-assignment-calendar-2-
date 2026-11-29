@@ -1076,6 +1076,7 @@
     search.at = 0; // start a new chapter's search at its first match
     setChapterActive(i);
     drawChat(); // the chat box follows the chapter you're on
+    drawMyNotes();
     history.replaceState(null, "", `#chapter-${ch.number}`);
     $("statChapter").textContent = `Chapter ${ch.number}`;
     $("statChapterTitle").textContent = ch.title;
@@ -1329,21 +1330,26 @@
     $("chatInput").placeholder = ch ? `Ask Gemini about Chapter ${ch.number}…` : "Ask Gemini about this book…";
     $("chatClear").classList.toggle("hidden", !msgs.length);
     log.classList.toggle("hidden", !msgs.length);
-    log.innerHTML = msgs.map((m) => m.role === "me"
+    log.innerHTML = msgs.map((m, i) => m.role === "me"
       ? `<div class="msg me">${esc(m.text)}</div>`
-      : `<div class="msg ai${m.error ? " error" : ""}">${m.text ? renderMarkdown(m.text).html : `<span class="spinner" aria-hidden="true"></span> ${esc(m.wait || "Thinking…")}`}</div>`).join("");
+      : `<div class="msg ai${m.error ? " error" : ""}">${m.text ? renderMarkdown(m.text).html : `<span class="spinner" aria-hidden="true"></span> ${esc(m.wait || "Thinking…")}`}${m.done && !m.error ? `
+          <div class="msg-actions">
+            <button type="button" data-act="save" data-i="${i}"${m.saved ? " disabled" : ""}>${m.saved ? "Added to My Notes ✓" : "+ Add to My Notes"}</button>
+            ${m.kind === "summary" ? "" : `<button type="button" data-act="sum" data-i="${i}">Summarize</button>`}
+          </div>` : ""}</div>`).join("");
     log.scrollTop = log.scrollHeight;
   }
 
   // shown: what appears in the chat (defaults to the question itself).
-  async function ask(question, shown) {
+  // opts.kind: "explained" | "summary" | "answer"; opts.about: what it's about (for My Notes).
+  async function ask(question, shown, opts = {}) {
     if (asking || !question.trim()) return;
     asking = true;
     $("chatSend").disabled = true;
     const msgs = chatFor();
     const history = msgs.filter((m) => !m.error && m.text).map((m) => ({ role: m.role, text: m.sent || m.text }));
     msgs.push({ role: "me", text: (shown || question).trim(), sent: question.trim() });
-    const answer = { role: "ai", text: "" };
+    const answer = { role: "ai", text: "", kind: opts.kind || "answer", about: opts.about || (shown || question).trim() };
     msgs.push(answer);
     drawChat();
     const ch = chatChapter();
@@ -1357,6 +1363,7 @@
         }
       );
       if (!answer.text.trim()) throw new Error("Gemini didn't answer. Try asking again.");
+      answer.done = true;
     } catch (err) {
       answer.text = err.message || "Gemini had a problem. Try again.";
       answer.error = true;
@@ -1405,14 +1412,110 @@
     drawChat();
   }
 
+  // Buttons under Gemini's answers: save to My Notes, or summarize it.
+  $("chatLog").addEventListener("click", (ev) => {
+    const btn = ev.target.closest(".msg-actions button");
+    if (!btn) return;
+    const m = chatFor()[Number(btn.dataset.i)];
+    if (!m || !m.text) return;
+    if (btn.dataset.act === "save") {
+      addMyNote(m.text, m.kind || "answer", { about: m.about || "" });
+      m.saved = true;
+      drawChat();
+    } else if (btn.dataset.act === "sum") {
+      ask(`Summarize this explanation in 2-3 short, simple sentences. Keep the main idea and any must-know terms; leave out the rest.
+
+The explanation:
+${m.text}`, "Summarize that", { kind: "summary", about: m.about || "" });
+    }
+  });
+
+  // ---------- My Notes ----------
+  // Saved per book, tagged with the chapter. Synced to your other devices (sync.js).
+  const MY_NOTES = "cac.myNotes"; // { "<id>": { book, chapter, chapterTitle, text, kind, about, at } }
+  const NOTE_KIND = { highlight: "Highlight", explained: "Explained simply", summary: "Summary", answer: "Gemini answer", mine: "My note" };
+  const myNotesScope = () => $("myNotesScope").value;
+
+  function addMyNote(text, kind, extra = {}) {
+    text = String(text || "").trim();
+    if (!text) return;
+    const all = load(MY_NOTES, {});
+    const ch = chatChapter();
+    const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+    all[id] = { book: genId, chapter: ch ? String(ch.number) : "", chapterTitle: ch ? ch.title : "", text: text.slice(0, 20000), kind, about: String(extra.about || "").slice(0, 400), at: Date.now() };
+    save(MY_NOTES, all);
+    drawMyNotes();
+    toast("Added to My Notes");
+  }
+
+  function drawMyNotes() {
+    if (!$("myNotes")) return;
+    const ch = chatChapter();
+    const all = load(MY_NOTES, {});
+    const list = Object.entries(all)
+      .filter(([, n]) => n && !n.deleted && n.book === genId && (myNotesScope() === "all" || !ch || n.chapter === String(ch.number)))
+      .sort((a, b) => (myNotesScope() === "all" ? Number(a[1].chapter) - Number(b[1].chapter) || a[1].at - b[1].at : a[1].at - b[1].at));
+    const when = (t) => new Date(t).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+    $("myNotesList").innerHTML = list.length ? list.map(([id, n]) => `
+      <article class="mynote kind-${esc(n.kind)}">
+        <div class="mynote-meta">
+          <span class="mynote-tag">${esc(NOTE_KIND[n.kind] || "Note")}</span>
+          ${myNotesScope() === "all" && n.chapter ? `<span>Chapter ${esc(n.chapter)}</span>` : ""}
+          <span>${when(n.at)}</span>
+          <button class="mynote-del" type="button" data-id="${esc(id)}" aria-label="Delete this note" title="Delete">&times;</button>
+        </div>
+        ${n.about && n.kind !== "highlight" && n.kind !== "mine" ? `<p class="mynote-about">${esc(n.about)}</p>` : ""}
+        <div class="mynote-text">${n.kind === "highlight" || n.kind === "mine" ? `<p>${esc(n.text)}</p>` : renderMarkdown(n.text).html}</div>
+      </article>`).join("")
+      : `<p class="empty">${myNotesScope() === "all" ? "No notes for this book yet." : "No notes for this chapter yet."} Highlight text and press <strong>Add to My Notes</strong>, or save an answer from the Gemini chat.</p>`;
+  }
+
+  $("myNotesList").addEventListener("click", (ev) => {
+    const del = ev.target.closest(".mynote-del");
+    if (!del) return;
+    const all = load(MY_NOTES, {});
+    all[del.dataset.id] = { deleted: true, at: Date.now() }; // remembered so other devices delete it too
+    save(MY_NOTES, all);
+    drawMyNotes();
+  });
+  $("myNotesScope").onchange = drawMyNotes;
+  $("myNoteForm").onsubmit = (ev) => {
+    ev.preventDefault();
+    const text = $("myNoteInput").value;
+    if (!text.trim()) return;
+    addMyNote(text, "mine");
+    $("myNoteInput").value = "";
+  };
+  $("myNoteInput").addEventListener("keydown", (ev) => {
+    if (ev.key === "Enter" && (ev.metaKey || ev.ctrlKey)) $("myNoteForm").requestSubmit();
+  });
+  if (book) {
+    $("myNotes").classList.remove("hidden");
+    drawMyNotes();
+  }
+
+  let toastTimer;
+  function toast(text) {
+    let el = document.querySelector(".toast");
+    if (!el) {
+      el = Object.assign(document.createElement("div"), { className: "toast", role: "status" });
+      document.body.appendChild(el);
+    }
+    el.textContent = text;
+    el.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove("show"), 1800);
+  }
+
   // ---------- Highlight to search or explain ----------
   // Select text anywhere on the page (notes, concepts, flashcards, quiz, chat answers)
   // and a small bar appears beside it: "Search on YouTube" or "Explain simply".
   const selBar = document.createElement("div");
   selBar.className = "sel-bar hidden";
   selBar.setAttribute("role", "toolbar");
-  selBar.innerHTML = `<button type="button" data-act="yt">${PLAY}<span>Search on YouTube</span></button>
-    <button type="button" data-act="explain"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a6 6 0 0 0-3.5 10.9V17h7v-3.1A6 6 0 0 0 12 3zM9.5 20h5"/></svg><span>Explain simply</span></button>`;
+  selBar.innerHTML = `<button type="button" data-act="yt">${PLAY}<span class="l">Search on YouTube</span><span class="s">YouTube</span></button>
+    <button type="button" data-act="note"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span class="l">Add to My Notes</span><span class="s">Add note</span></button>
+    <button type="button" data-act="explain"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a6 6 0 0 0-3.5 10.9V17h7v-3.1A6 6 0 0 0 12 3zM9.5 20h5"/></svg><span class="l">Explain simply</span><span class="s">Explain</span></button>`;
   document.body.appendChild(selBar);
   let selText = "";
 
@@ -1465,7 +1568,9 @@
     if (!btn || !selText) return;
     const text = selText;
     const ch = chatChapter();
-    if (btn.dataset.act === "yt") {
+    if (btn.dataset.act === "note") {
+      addMyNote(text, "highlight");
+    } else if (btn.dataset.act === "yt") {
       const words = text.split(" ");
       const short = words.slice(0, 12).join(" ");
       const q = words.length <= 4 && ch ? `${short} ${cleanTopic(ch.title)}` : short;
@@ -1476,7 +1581,7 @@
       ask(`Explain this part of my reading in simple, everyday language, as if I'm new to the subject. Then briefly explain any other terms or concepts it mentions that I'd need to know to understand it. Use a simple example or analogy if it helps.
 
 The text:
-"${text}"`, `Explain simply: “${quote}”`);
+"${text}"`, `Explain simply: “${quote}”`, { kind: "explained", about: quote });
       $("chat").scrollIntoView({ block: "nearest" });
     }
     window.getSelection().removeAllRanges();

@@ -35,6 +35,7 @@ Book covers are real cover images looked up on Google Books (then Open Library) 
 - **Ask Gemini** (bottom of every book page): a chat box that knows the book and chapter you're on and sends that chapter's notes along, so you can just ask a question. Each chapter keeps its own conversation while the page is open. Uses the same `GEMINI_API_KEY`.
 - **Videos** (book page, under the notes): YouTube suggestions for the chapter on screen, one for the chapter and one per section. They open YouTube searches for that exact topic. Optional: add a free `YOUTUBE_API_KEY` in Vercel (Google Cloud → enable *YouTube Data API v3* → Credentials → API key) to show real videos that play on the page (each topic is looked up once and remembered for 30 days).
 - **Highlight anything** on a book page and a small bar appears beside it: **Search on YouTube** (searches what you highlighted) or **Explain simply** (Gemini explains it in plain language, plus any other terms in it, in the chat box).
+- **My Notes** (book page): your own notes for each chapter. Type a note, highlight text and press **Add to My Notes**, or save a Gemini answer with **+ Add to My Notes**. Every Gemini answer also has **Summarize**, which shortens it to 2-3 sentences (and that can be saved too). Switch between *This chapter* and *Whole book*. Synced between devices and included in backups.
 - Notes can also be added to the site itself by asking Claude in a chat ("Add notes for <book title>"), following `notes/HOW-TO-WRITE-NOTES.md`.
 
 ## Use it on any device (phone, other computers)

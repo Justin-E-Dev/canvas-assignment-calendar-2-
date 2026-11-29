@@ -9,10 +9,31 @@
     "cac.done": "done",
     "cac.estimates": "estimates",
     "cac.quizScores": "quizScores",
+    "cac.myNotes": "myNotes",
   };
   // Books are combined book by book instead of one device's list replacing
   // another's, so a book added on one device is never wiped out by another.
   const BOOK_FIELDS = ["books", "booksRemoved"];
+  // My Notes are combined note by note too: { "<note id>": { ..., at } }, newest edit wins;
+  // a deleted note stays as { deleted: true, at } so the deletion reaches other devices.
+  const MERGED = [...BOOK_FIELDS, "myNotes"];
+  function mergeNotes(a, b) {
+    const out = { ...(a || {}) };
+    for (const [id, n] of Object.entries(b || {})) if (!out[id] || (n && n.at || 0) > (out[id].at || 0)) out[id] = n;
+    return out;
+  }
+  // Combine the server's notes with this device's; returns true if this device's copy changed.
+  function combineNotes(server) {
+    const local = read("cac.myNotes", undefined);
+    const merged = mergeNotes(server, local);
+    let changed = false;
+    if (!same(merged, local || {}) && (local !== undefined || Object.keys(merged).length)) {
+      if (!write("cac.myNotes", merged)) throw new Error(FULL);
+      changed = true;
+    }
+    if (!same(merged, server || {})) meta.dirty.myNotes = true;
+    return changed;
+  }
   const GEN = "cac.genNotes";
   const META_KEY = "cac.sync"; // { known: { field: { at, h } }, dirty: { field: true } }
   const rawSet = Storage.prototype.setItem;
@@ -173,6 +194,17 @@
     if (off) return;
     if (pushing) return pushing.then(push);
     pushing = (async () => {
+      if (meta.dirty.myNotes) {
+        try {
+          const { values } = await api({ op: "get", fields: ["myNotes"] });
+          combineNotes(values.myNotes ? values.myNotes.value : undefined);
+          if (values.myNotes) meta.known.myNotes = { at: values.myNotes.at, h: hash(JSON.stringify(values.myNotes.value)) };
+          saveMeta();
+        } catch (err) {
+          setStatus("error", `Couldn't send changes: ${err.message}`);
+          return;
+        }
+      }
       if (BOOK_FIELDS.some((f) => meta.dirty[f])) {
         try {
           await refreshBooksBeforePush();
@@ -254,7 +286,7 @@
     const { meta: server } = await api({ op: "meta" });
     const now = localFields();
     const need = Object.keys(server).filter(
-      (f) => (BOOK_FIELDS.includes(f) || !meta.dirty[f]) && (!meta.known[f] || meta.known[f].at !== server[f])
+      (f) => (MERGED.includes(f) || !meta.dirty[f]) && (!meta.known[f] || meta.known[f].at !== server[f])
     );
     let changed = false;
     let problem = "";
@@ -284,8 +316,12 @@
           if (values[f]) meta.known[f] = { at: values[f].at, h: hash(JSON.stringify(values[f].value)) };
         }
       }
+      if (values.myNotes) {
+        if (combineNotes(values.myNotes.value)) changed = true;
+        meta.known.myNotes = { at: values.myNotes.at, h: hash(JSON.stringify(values.myNotes.value)) };
+      }
       for (const [f, { value, at }] of Object.entries(values)) {
-        if (BOOK_FIELDS.includes(f)) continue;
+        if (MERGED.includes(f)) continue;
         let v = value;
         const firstTime = !meta.known[f] && f in now;
         if (firstTime) v = firstMerge(f, value, now[f]);
@@ -306,7 +342,7 @@
     }
     // Deleted on another device.
     for (const f of Object.keys(meta.known)) {
-      if (!(f in server) && !meta.dirty[f] && !BOOK_FIELDS.includes(f)) {
+      if (!(f in server) && !meta.dirty[f] && !MERGED.includes(f)) {
         if (window.cacBusy) continue;
         delete meta.known[f];
         if (f.startsWith("gen:")) {
@@ -378,6 +414,7 @@
     for (const k of ["cac.done", "cac.estimates", "cac.quizScores"]) {
       if (data[k] !== undefined) out[k] = firstMerge(WHOLE[k], read(k, undefined), data[k]);
     }
+    if (data["cac.myNotes"]) out["cac.myNotes"] = mergeNotes(read("cac.myNotes", {}), data["cac.myNotes"]);
     if (data[GEN]) {
       const gen = read(GEN, {}) || {};
       for (const [id, book] of Object.entries(data[GEN])) gen[id] = firstMerge(`gen:${id}`, gen[id], book);
