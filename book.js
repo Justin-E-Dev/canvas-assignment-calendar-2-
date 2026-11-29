@@ -1335,13 +1335,14 @@
     log.scrollTop = log.scrollHeight;
   }
 
-  async function ask(question) {
+  // shown: what appears in the chat (defaults to the question itself).
+  async function ask(question, shown) {
     if (asking || !question.trim()) return;
     asking = true;
     $("chatSend").disabled = true;
     const msgs = chatFor();
-    const history = msgs.filter((m) => !m.error && m.text).map(({ role, text }) => ({ role, text }));
-    msgs.push({ role: "me", text: question.trim() });
+    const history = msgs.filter((m) => !m.error && m.text).map((m) => ({ role: m.role, text: m.sent || m.text }));
+    msgs.push({ role: "me", text: (shown || question).trim(), sent: question.trim() });
     const answer = { role: "ai", text: "" };
     msgs.push(answer);
     drawChat();
@@ -1403,6 +1404,84 @@
     setChatMin(!!load("cac.chatMin", false));
     drawChat();
   }
+
+  // ---------- Highlight to search or explain ----------
+  // Select text anywhere on the page (notes, concepts, flashcards, quiz, chat answers)
+  // and a small bar appears beside it: "Search on YouTube" or "Explain simply".
+  const selBar = document.createElement("div");
+  selBar.className = "sel-bar hidden";
+  selBar.setAttribute("role", "toolbar");
+  selBar.innerHTML = `<button type="button" data-act="yt">${PLAY}<span>Search on YouTube</span></button>
+    <button type="button" data-act="explain"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a6 6 0 0 0-3.5 10.9V17h7v-3.1A6 6 0 0 0 12 3zM9.5 20h5"/></svg><span>Explain simply</span></button>`;
+  document.body.appendChild(selBar);
+  let selText = "";
+
+  function selectedText() {
+    const sel = window.getSelection();
+    if (!sel || sel.isCollapsed || !sel.rangeCount) return null;
+    const range = sel.getRangeAt(0);
+    const node = range.commonAncestorContainer.nodeType === 1 ? range.commonAncestorContainer : range.commonAncestorContainer.parentElement;
+    if (!node || !node.closest(".main") || node.closest("textarea, input, select, .sel-bar, .topbar")) return null;
+    const text = sel.toString().replace(/\s+/g, " ").trim();
+    if (text.length < 2) return null;
+    const rects = [...range.getClientRects()].filter((r) => r.width || r.height);
+    const rect = rects[rects.length - 1] || range.getBoundingClientRect();
+    return { text: text.slice(0, 2000), rect };
+  }
+  function hideSelBar() {
+    selBar.classList.add("hidden");
+  }
+  function placeSelBar() {
+    const found = selectedText();
+    if (!found) return hideSelBar();
+    selText = found.text;
+    selBar.classList.remove("hidden");
+    const { rect } = found;
+    const w = selBar.offsetWidth, h = selBar.offsetHeight;
+    // Just below the end of the selection (above it if there's no room), kept on screen.
+    let top = rect.bottom + 8;
+    if (top + h > window.innerHeight - 8) top = rect.top - h - 8;
+    let left = rect.right - w / 2;
+    left = Math.max(8, Math.min(left, window.innerWidth - w - 8));
+    selBar.style.top = `${Math.max(8, top)}px`;
+    selBar.style.left = `${left}px`;
+  }
+  let selTimer;
+  const soon = () => {
+    clearTimeout(selTimer);
+    selTimer = setTimeout(placeSelBar, 180);
+  };
+  document.addEventListener("mouseup", soon);
+  document.addEventListener("keyup", (ev) => { if (ev.shiftKey || ev.key === "Shift") soon(); });
+  document.addEventListener("selectionchange", () => {
+    if (window.getSelection().isCollapsed) hideSelBar();
+    else if (matchMedia("(pointer: coarse)").matches) soon(); // phones: no mouseup after a long press
+  });
+  document.addEventListener("scroll", () => { if (!selBar.classList.contains("hidden")) placeSelBar(); }, true);
+  selBar.addEventListener("mousedown", (ev) => ev.preventDefault()); // keep the selection
+
+  selBar.addEventListener("click", (ev) => {
+    const btn = ev.target.closest("button");
+    if (!btn || !selText) return;
+    const text = selText;
+    const ch = chatChapter();
+    if (btn.dataset.act === "yt") {
+      const words = text.split(" ");
+      const short = words.slice(0, 12).join(" ");
+      const q = words.length <= 4 && ch ? `${short} ${cleanTopic(ch.title)}` : short;
+      window.open(ytSearch(q), "_blank", "noopener");
+    } else {
+      setChatMin(false);
+      const quote = text.length > 300 ? `${text.slice(0, 300)}…` : text;
+      ask(`Explain this part of my reading in simple, everyday language, as if I'm new to the subject. Then briefly explain any other terms or concepts it mentions that I'd need to know to understand it. Use a simple example or analogy if it helps.
+
+The text:
+"${text}"`, `Explain simply: “${quote}”`);
+      $("chat").scrollIntoView({ block: "nearest" });
+    }
+    window.getSelection().removeAllRanges();
+    hideSelBar();
+  });
 
   start();
 })();

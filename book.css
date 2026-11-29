@@ -679,3 +679,21 @@ mark.hit.current { background: #f6c453; box-shadow: 0 0 0 2px #f6c453; }
 .video-more { font-size: 0.78rem; color: var(--navy); font-weight: 600; text-decoration: none; }
 :root[data-theme="dark"] .video-more { color: #aab6ff; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .video-more { color: #aab6ff; } }
+
+/* ---------- Highlight bar: Search on YouTube / Explain simply ---------- */
+.sel-bar {
+  position: fixed; z-index: 50;
+  display: flex; gap: 2px; padding: 4px;
+  background: #1f2747; border-radius: 12px;
+  box-shadow: 0 8px 24px rgba(20, 26, 60, 0.35);
+}
+.sel-bar.hidden { display: none; }
+.sel-bar button {
+  display: flex; align-items: center; gap: 6px;
+  padding: 7px 11px; border: 0; border-radius: 9px;
+  background: none; color: #fff; font: inherit; font-size: 0.8rem; font-weight: 600;
+  white-space: nowrap; cursor: pointer;
+}
+.sel-bar button:hover { background: rgba(255, 255, 255, 0.14); }
+.sel-bar svg { width: 18px; height: 18px; }
+.sel-bar button[data-act="explain"] svg { stroke: #ffd27a; }
