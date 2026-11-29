@@ -27,6 +27,24 @@ Write in clear, plain language, in your own words. Never copy text from the book
 If you aren't sure about something specific to this edition, write what it most likely covers rather than refusing.
 Follow the requested output format exactly and output nothing else.`;
 
+// For the chat box on a book's page: answers the student's questions.
+const TUTOR = `You are a friendly, patient tutor helping a college student with one of their course textbooks.
+You're told which book and chapter they're on, and you're given their study notes for that chapter.
+Answer their question clearly and accurately, in plain language. Keep answers short (a few sentences or a short list) unless they ask for more detail.
+Use the notes and the chapter as context, but you can also use your general knowledge of the subject. If the question isn't about the chapter, still help.
+Use simple Markdown only: paragraphs, "- " bullets, "1. " numbered lists, **bold**, \`code\` for formulas. No headings, tables, images or links.`;
+
+function askPrompt(book, chapter, notes, history, question) {
+  const ch = chapter && (chapter.number || chapter.title) ? `Chapter ${chapter.number}${chapter.title ? `: ${chapter.title}` : ""}` : "";
+  return [
+    describe(book),
+    ch && `The student is reading: ${ch}`,
+    notes && `Their study notes for this chapter:\n<<<\n${notes}\n>>>`,
+    history.length && `The conversation so far:\n${history.map((m) => `${m.role === "me" ? "Student" : "You"}: ${m.text}`).join("\n\n")}`,
+    `The student asks: ${question}`,
+  ].filter(Boolean).join("\n\n");
+}
+
 // ---------- Input checks ----------
 const clip = (v, n) => String(v ?? "").trim().slice(0, n);
 
@@ -231,7 +249,7 @@ class GeminiError extends Error {
 
 // Starts a streaming request to one model, trying lighter-to-heavier thinking settings
 // until the model accepts one. Returns the open response.
-async function openStream(model, text, signal) {
+async function openStream(model, text, signal, system = SYSTEM) {
   const url = `${API}/${encodeURIComponent(model)}:streamGenerateContent?alt=sse`;
   const headers = { "Content-Type": "application/json", "x-goog-api-key": process.env.GEMINI_API_KEY };
   let lastMsg = "";
@@ -245,7 +263,7 @@ async function openStream(model, text, signal) {
       headers,
       signal,
       body: JSON.stringify({
-        systemInstruction: { parts: [{ text: SYSTEM }] },
+        systemInstruction: { parts: [{ text: system }] },
         contents: [{ role: "user", parts: [{ text }] }],
         generationConfig,
       }),
@@ -267,7 +285,7 @@ async function openStream(model, text, signal) {
 }
 
 // ---------- Streaming one round (up to 45 s) ----------
-async function streamRound(res, text, prefer, avoid) {
+async function streamRound(res, text, prefer, avoid, system) {
   res.statusCode = 200;
   res.setHeader("Content-Type", "application/x-ndjson; charset=utf-8");
   res.setHeader("Cache-Control", "no-store");
@@ -286,7 +304,7 @@ async function streamRound(res, text, prefer, avoid) {
     const firstTimer = setTimeout(() => { why = "first"; controller.abort(); }, Math.min(FIRST_TEXT_MS, left));
     let wrote = false;
     try {
-      const r = await openStream(model, text, controller.signal);
+      const r = await openStream(model, text, controller.signal, system);
       const reader = r.body.getReader();
       const decoder = new TextDecoder();
       let buf = "";
@@ -434,11 +452,30 @@ module.exports = async function handler(req, res) {
 
   const body = req.body || {};
   const action = body.action;
-  if (!["chapters", "chapter", "outline", "concepts", "flashcards", "quiz", "section"].includes(action)) {
+  if (!["chapters", "chapter", "outline", "concepts", "flashcards", "quiz", "section", "ask"].includes(action)) {
     return res.status(400).json({ error: "Unknown action." });
   }
   const book = readBook(body.book);
   if (!book) return res.status(400).json({ error: "Missing book details." });
+  if (action === "ask") {
+    const question = clip(body.question, 2000);
+    if (!question) return res.status(400).json({ error: "Type a question first." });
+    const chapter = { number: clip(body.chapter && body.chapter.number, 20), title: clip(body.chapter && body.chapter.title, 200) };
+    const history = (Array.isArray(body.history) ? body.history : []).slice(-10)
+      .map((m) => ({ role: m && m.role === "me" ? "me" : "ai", text: clip(m && m.text, 3000) })).filter((m) => m.text);
+    const soFar = clip(body.soFar, 24000);
+    const text = askPrompt(book, chapter, clip(body.notes, 30000), history, question) + (soFar ? continuation(soFar) : "");
+    const prefer = clip(body.prefer, 80);
+    const avoid = (Array.isArray(body.avoid) ? body.avoid : []).slice(0, 10).map((m) => clip(m, 80));
+    try {
+      return await streamRound(res, text, prefer, avoid, TUTOR);
+    } catch (err) {
+      console.error("gemini ask error", err);
+      if (!res.headersSent) return res.status(502).json({ error: "Gemini had a problem.", retryAfter: 5 });
+      res.write(JSON.stringify({ error: "Gemini had a problem.", retryAfter: 5 }) + "\n");
+      return res.end();
+    }
+  }
   let chapter = null;
   if (action !== "chapters") {
     chapter = { number: clip(body.chapter && body.chapter.number, 20), title: clip(body.chapter && body.chapter.title, 200) };

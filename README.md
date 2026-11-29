@@ -32,6 +32,7 @@ Book covers are real cover images looked up on Google Books (then Open Library) 
 - Each chapter's notes are a Markdown file, for example `notes/kurose-ross-8e/ch3.md`.
 - Each chapter also has study tools in a matching `.study.json` file (for example `notes/kurose-ross-8e/ch3.study.json`): **Key Concepts**, **Flashcards** (flip, shuffle) and a **Practice Quiz** (multiple choice with explanations and a score). They appear at the top of the chapter, above the full notes.
 - **Other books: press "Generate this chapter".** Opening a book loads its chapter list; on each chapter, the button has Google's free Gemini write condensed notes, key concepts, flashcards and a quiz in one request (usually 20–60 seconds). Results are saved in your browser; **Regenerate chapter** (top right) writes it again. Needs a free `GEMINI_API_KEY` in Vercel (Settings → Environment Variables; get one at [Google AI Studio](https://aistudio.google.com/apikey)), then redeploy. Free limits reset daily at midnight Pacific time; each Gemini model has its own limit and the site switches models when one runs out.
+- **Ask Gemini** (bottom of every book page): a chat box that knows the book and chapter you're on and sends that chapter's notes along, so you can just ask a question. Each chapter keeps its own conversation while the page is open. Uses the same `GEMINI_API_KEY`.
 - Notes can also be added to the site itself by asking Claude in a chat ("Add notes for <book title>"), following `notes/HOW-TO-WRITE-NOTES.md`.
 
 ## Use it on any device (phone, other computers)

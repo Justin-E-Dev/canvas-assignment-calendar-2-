@@ -1074,6 +1074,7 @@
     current = i;
     search.at = 0; // start a new chapter's search at its first match
     setChapterActive(i);
+    drawChat(); // the chat box follows the chapter you're on
     history.replaceState(null, "", `#chapter-${ch.number}`);
     $("statChapter").textContent = `Chapter ${ch.number}`;
     $("statChapterTitle").textContent = ch.title;
@@ -1222,6 +1223,102 @@
       <p class="ask-line">Add notes for ${esc(book.title)}${book.isbn ? ` (ISBN ${esc(book.isbn)})` : ""}</p>
       <p class="tiny">Tip: type <code>/model sonnet</code> first. It's faster and uses less of your Claude limit.</p>
     </div>`;
+  }
+
+  // ---------- Ask Gemini: a chat box at the bottom of the page ----------
+  // Knows the book and the chapter you're on (and sends that chapter's notes along),
+  // so you can just ask. Each chapter keeps its own conversation while the page is open.
+  const chats = {}; // chapter number -> [{ role: "me" | "ai", text }]
+  let asking = false;
+  const chatChapter = () => (entry && current !== null ? entry.chapters[current] : null);
+  const chatFor = () => (chats[(chatChapter() || {}).number || "book"] ||= []);
+
+  function drawChat() {
+    const log = $("chatLog");
+    const msgs = chatFor();
+    const ch = chatChapter();
+    $("chatContext").textContent = ch
+      ? `Asking about ${book.title}, Chapter ${ch.number}${ch.title ? `: ${ch.title}` : ""}`
+      : `Asking about ${book.title}`;
+    $("chatInput").placeholder = ch ? `Ask Gemini about Chapter ${ch.number}…` : "Ask Gemini about this book…";
+    const open = msgs.length && $("chatHide").getAttribute("aria-expanded") === "true";
+    $("chatTop").classList.toggle("hidden", !msgs.length);
+    log.classList.toggle("hidden", !open);
+    log.innerHTML = msgs.map((m) => m.role === "me"
+      ? `<div class="msg me">${esc(m.text)}</div>`
+      : `<div class="msg ai${m.error ? " error" : ""}">${m.text ? renderMarkdown(m.text).html : `<span class="spinner" aria-hidden="true"></span> ${esc(m.wait || "Thinking…")}`}</div>`).join("");
+    log.scrollTop = log.scrollHeight;
+  }
+
+  async function ask(question) {
+    if (asking || !question.trim()) return;
+    asking = true;
+    $("chatSend").disabled = true;
+    $("chatHide").setAttribute("aria-expanded", "true");
+    $("chatHide").textContent = "Hide";
+    const msgs = chatFor();
+    const history = msgs.filter((m) => !m.error && m.text).map(({ role, text }) => ({ role, text }));
+    msgs.push({ role: "me", text: question.trim() });
+    const answer = { role: "ai", text: "" };
+    msgs.push(answer);
+    drawChat();
+    const ch = chatChapter();
+    const notes = ($("notesBody").innerText || "").slice(0, 30000);
+    try {
+      answer.text = await streamAll(
+        { action: "ask", question: question.trim(), history, notes, chapter: ch ? { number: ch.number, title: ch.title } : {} },
+        {
+          onText: (t) => { answer.text = t; drawChat(); },
+          onWait: (w) => { answer.wait = w; if (!answer.text) drawChat(); },
+        }
+      );
+      if (!answer.text.trim()) throw new Error("Gemini didn't answer. Try asking again.");
+    } catch (err) {
+      answer.text = err.message || "Gemini had a problem. Try again.";
+      answer.error = true;
+    }
+    asking = false;
+    $("chatSend").disabled = false;
+    drawChat();
+  }
+
+  $("chatForm").onsubmit = (ev) => {
+    ev.preventDefault();
+    const q = $("chatInput").value;
+    if (!q.trim() || asking) return;
+    $("chatInput").value = "";
+    $("chatInput").style.height = "";
+    ask(q);
+  };
+  $("chatInput").addEventListener("keydown", (ev) => {
+    if (ev.key === "Enter" && !ev.shiftKey && !ev.isComposing) {
+      ev.preventDefault();
+      $("chatForm").requestSubmit();
+    }
+  });
+  $("chatInput").addEventListener("input", () => {
+    const box = $("chatInput");
+    box.style.height = "";
+    box.style.height = `${Math.min(box.scrollHeight, 140)}px`;
+  });
+  $("chatInput").addEventListener("focus", () => {
+    if ($("chatHide").getAttribute("aria-expanded") === "false" && chatFor().length) $("chatHide").click();
+  });
+  $("chatHide").onclick = () => {
+    const open = $("chatHide").getAttribute("aria-expanded") !== "true";
+    $("chatHide").setAttribute("aria-expanded", String(open));
+    $("chatHide").textContent = open ? "Hide" : "Show";
+    drawChat();
+  };
+  $("chatClear").onclick = () => {
+    if (asking) return;
+    chatFor().length = 0;
+    drawChat();
+  };
+  // Show it once the book is open, and switch conversations with the chapter.
+  if (book) {
+    $("chat").classList.remove("hidden");
+    drawChat();
   }
 
   start();

@@ -153,6 +153,25 @@
           <div class="panel-body scroll quiz-scroll"><ol class="quiz-list"></ol></div>
         </article>
       </section>
+
+      <!-- Ask Gemini: sits at the bottom of the page and knows the book and chapter you're on -->
+      <section id="chat" class="card chat hidden" aria-label="Ask Gemini about this chapter">
+        <div class="chat-top hidden" id="chatTop">
+          <span class="chat-title">Gemini</span>
+          <div class="chat-top-btns">
+            <button id="chatClear" class="text-btn" type="button">Clear</button>
+            <button id="chatHide" class="text-btn" type="button" aria-expanded="true">Hide</button>
+          </div>
+        </div>
+        <div id="chatLog" class="chat-log hidden" aria-live="polite"></div>
+        <form id="chatForm" class="chat-form">
+          <textarea id="chatInput" rows="1" placeholder="Ask Gemini about this chapter…" aria-label="Ask Gemini a question"></textarea>
+          <button id="chatSend" class="chat-send" type="submit" aria-label="Ask">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6"/></svg>
+          </button>
+        </form>
+        <p id="chatContext" class="chat-context"></p>
+      </section>
     </main>
   </div>
 
