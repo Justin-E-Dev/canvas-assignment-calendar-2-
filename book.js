@@ -528,6 +528,7 @@
       showChapter(current);
     };
     $("notesBody").scrollTop = 0;
+    renderVideos(sections);
     $("sectionJump").classList.remove("hidden");
     $("sectionJump").innerHTML = `<option value="">Jump to section…</option>` +
       sections.map((s) => `<option value="${s.id}">${esc([s.number, s.title].filter(Boolean).join(" "))}</option>`).join("");
@@ -1223,6 +1224,91 @@
       <p class="ask-line">Add notes for ${esc(book.title)}${book.isbn ? ` (ISBN ${esc(book.isbn)})` : ""}</p>
       <p class="tiny">Tip: type <code>/model sonnet</code> first. It's faster and uses less of your Claude limit.</p>
     </div>`;
+  }
+
+  // ---------- Videos: YouTube suggestions for the chapter on screen ----------
+  // One for the whole chapter plus one per section. Without a YouTube key these are
+  // YouTube searches for that exact topic (always work, never a dead link); with
+  // YOUTUBE_API_KEY in Vercel, real videos are shown and play right here.
+  const VIDEO_KEY = "cac.videos"; // { "<query>": { at, videos: [...] } }
+  const videoCache = load(VIDEO_KEY, {});
+  let videoApi = sessionStorage.getItem("cac.videoApi") !== "off";
+  const shortBook = (book.title || "").split(/[:(]/)[0].trim();
+  const cleanTopic = (t) => String(t || "").replace(/[*_`#]/g, "").replace(/\s+/g, " ").trim();
+  const PLAY = `<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="4" fill="#ff0033" stroke="none"/><path d="M10 9l5 3-5 3z" fill="#fff" stroke="none"/></svg>`;
+  const ytSearch = (q) => `https://www.youtube.com/results?search_query=${encodeURIComponent(q)}`;
+  let videoToken = 0;
+
+  function videoTopics(sections) {
+    const ch = current !== null && entry ? entry.chapters[current] : null;
+    const topics = [];
+    if (ch) topics.push({ label: `Chapter ${ch.number} overview: ${cleanTopic(ch.title)}`, query: `${cleanTopic(ch.title)} ${shortBook} explained` });
+    for (const s of sections || []) {
+      const title = cleanTopic(s.title);
+      if (!title || /^(key terms|summary|(quick |chapter )?review|recap|exercises|problems|questions|references|further reading)\b/i.test(title)) continue;
+      const context = ch && !title.toLowerCase().includes(cleanTopic(ch.title).toLowerCase()) ? ` ${cleanTopic(ch.title)}` : "";
+      topics.push({ label: [s.number, title].filter(Boolean).join(" "), query: `${title}${context} explained` });
+    }
+    return { ch, topics: topics.slice(0, 10) };
+  }
+
+  function drawVideos(ch, topics) {
+    $("videosFor").textContent = ch ? `Suggested for Chapter ${ch.number}` : "";
+    $("videosBody").innerHTML = `<div class="video-grid">${topics.map((t) => {
+      const found = (videoCache[t.query] || {}).videos;
+      if (found && found.length) {
+        return `<div class="video-topic"><p class="video-label">${esc(t.label)}</p>${found.slice(0, 1).map((v) => `
+          <button class="video-card" type="button" data-id="${esc(v.id)}" title="Play: ${esc(v.title)}">
+            <span class="video-thumb">${v.thumb ? `<img src="${esc(v.thumb)}" alt="" loading="lazy" onerror="this.remove()">` : ""}<span class="video-play">${PLAY}</span></span>
+            <span class="video-title">${esc(v.title)}</span><span class="video-channel">${esc(v.channel)}</span>
+          </button>`).join("")}<a class="video-more" href="${ytSearch(t.query)}" target="_blank" rel="noopener">More on YouTube</a></div>`;
+      }
+      return `<a class="video-link" href="${ytSearch(t.query)}" target="_blank" rel="noopener">${PLAY}<span><strong>${esc(t.label)}</strong><span class="video-sub">Find videos on YouTube</span></span></a>`;
+    }).join("")}</div>`;
+    // Play inside the page.
+    $("videosBody").querySelectorAll(".video-card").forEach((btn) => {
+      btn.onclick = () => {
+        const frame = document.createElement("iframe");
+        frame.src = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(btn.dataset.id)}?autoplay=1&rel=0`;
+        frame.title = btn.title;
+        frame.allow = "autoplay; encrypted-media; picture-in-picture; fullscreen";
+        frame.allowFullscreen = true;
+        frame.className = "video-frame";
+        btn.replaceWith(frame);
+      };
+    });
+  }
+
+  async function renderVideos(sections) {
+    const { ch, topics } = videoTopics(sections);
+    if (!topics.length) return $("videos").classList.add("hidden");
+    $("videos").classList.remove("hidden");
+    drawVideos(ch, topics);
+    // Real videos: only with a YouTube key, not while Gemini is still writing,
+    // and each topic is looked up once (kept for 30 days).
+    const month = 30 * 24 * 3600 * 1000;
+    const missing = topics.map((t) => t.query).filter((q) => !(videoCache[q] && Date.now() - videoCache[q].at < month));
+    if (!videoApi || window.cacBusy || !missing.length || !location.protocol.startsWith("http")) return;
+    const token = ++videoToken;
+    try {
+      const res = await fetch("/api/youtube", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ queries: missing }),
+      });
+      if (res.status === 503 || res.status === 404) {
+        videoApi = false;
+        sessionStorage.setItem("cac.videoApi", "off");
+        return;
+      }
+      if (!res.ok) return;
+      const { results } = await res.json();
+      for (const [q, videos] of Object.entries(results || {})) videoCache[q] = { at: Date.now(), videos };
+      save(VIDEO_KEY, videoCache);
+      if (token === videoToken) drawVideos(ch, topics);
+    } catch {
+      /* keep the search links */
+    }
   }
 
   // ---------- Ask Gemini: a chat box at the bottom of the page ----------
