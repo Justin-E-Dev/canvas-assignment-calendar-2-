@@ -11,3 +11,9 @@ exactly. Default to **condensed** notes unless full notes are requested, write
 only the chapters asked for (all chapters if not specified), run
 `node scripts/check-notes.js`, then commit and push. Keep it quick: one web
 search for the table of contents, one Write per file, no browser testing.
+
+## Cache busting
+
+`index.html` and `book.html` load their CSS/JS with `?v=<version>`. When you change
+`style.css`, `app.js`, `learn.js`, `sync.js`, `book.js` or `book.css`, bump that version in both
+HTML files so browsers load the new files.

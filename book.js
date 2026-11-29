@@ -1317,6 +1317,7 @@
   // so you can just ask. Each chapter keeps its own conversation while the page is open.
   const chats = {}; // chapter number -> [{ role: "me" | "ai", text }]
   let asking = false;
+  let streaming = null; // the answer Gemini is still writing (no buttons under it yet)
   const chatChapter = () => (entry && current !== null ? entry.chapters[current] : null);
   const chatFor = () => (chats[(chatChapter() || {}).number || "book"] ||= []);
 
@@ -1332,7 +1333,7 @@
     log.classList.toggle("hidden", !msgs.length);
     log.innerHTML = msgs.map((m, i) => m.role === "me"
       ? `<div class="msg me">${esc(m.text)}</div>`
-      : `<div class="msg ai${m.error ? " error" : ""}">${m.text ? renderMarkdown(m.text).html : `<span class="spinner" aria-hidden="true"></span> ${esc(m.wait || "Thinking…")}`}${m.done && !m.error ? `
+      : `<div class="msg ai${m.error ? " error" : ""}">${m.text ? renderMarkdown(m.text).html : `<span class="spinner" aria-hidden="true"></span> ${esc(m.wait || "Thinking…")}`}${m.text && !m.error && m !== streaming ? `
           <div class="msg-actions">
             <button type="button" data-act="save" data-i="${i}"${m.saved ? " disabled" : ""}>${m.saved ? "Added to My Notes ✓" : "+ Add to My Notes"}</button>
             ${m.kind === "summary" ? "" : `<button type="button" data-act="sum" data-i="${i}">Summarize</button>`}
@@ -1351,6 +1352,7 @@
     msgs.push({ role: "me", text: (shown || question).trim(), sent: question.trim() });
     const answer = { role: "ai", text: "", kind: opts.kind || "answer", about: opts.about || (shown || question).trim() };
     msgs.push(answer);
+    streaming = answer;
     drawChat();
     const ch = chatChapter();
     const notes = ($("notesBody").innerText || "").slice(0, 30000);
@@ -1369,6 +1371,7 @@
       answer.error = true;
     }
     asking = false;
+    streaming = null;
     $("chatSend").disabled = false;
     drawChat();
   }
