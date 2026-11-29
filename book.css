@@ -742,3 +742,16 @@ mark.hit.current { background: #f6c453; box-shadow: 0 0 0 2px #f6c453; }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
 .sel-bar .s { display: none; }
 @media (max-width: 560px) { .sel-bar .l { display: none; } .sel-bar .s { display: inline; } .sel-bar button { padding: 7px 9px; } }
+
+/* Desktop: Ask Gemini is a compact floating window in the bottom-right corner */
+@media (min-width: 901px) {
+  .chat {
+    position: fixed;
+    right: 24px;
+    bottom: 24px;
+    width: 380px;
+    max-width: calc(100vw - 48px);
+  }
+  .chat-log { max-height: min(42vh, 360px); }
+  .chat-log .msg { max-width: 92%; font-size: 0.88rem; }
+}
