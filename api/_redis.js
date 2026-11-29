@@ -1,10 +1,41 @@
 // Shared helper for the site's free Upstash Redis database (Vercel → Storage).
 // Files starting with "_" in api/ are not web endpoints on Vercel.
 
+// Finds the database however Vercel named its settings: KV_REST_API_URL,
+// UPSTASH_REDIS_REST_URL, either with a custom prefix (e.g. STORAGE_KV_REST_API_URL),
+// or only a redis(s):// link (Upstash's REDIS_URL / KV_URL), from which the
+// web address and token are worked out.
 function store() {
-  const url = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL;
-  const token = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN;
-  return url && token ? { url: url.replace(/\/$/, ""), token } : null;
+  const env = process.env;
+  const names = Object.keys(env);
+  for (const [urlEnd, tokenEnd] of [
+    ["KV_REST_API_URL", "KV_REST_API_TOKEN"],
+    ["UPSTASH_REDIS_REST_URL", "UPSTASH_REDIS_REST_TOKEN"],
+  ]) {
+    for (const name of names.filter((n) => n.endsWith(urlEnd)).sort((a, b) => a.length - b.length)) {
+      const token = env[name.slice(0, -urlEnd.length) + tokenEnd];
+      if (env[name] && token) return { url: env[name].replace(/\/$/, ""), token };
+    }
+  }
+  for (const name of names.filter((n) => /(REDIS_URL|KV_URL)$/.test(n))) {
+    try {
+      const link = new URL(env[name]);
+      if (/^rediss?:$/.test(link.protocol) && /upstash\.io$/.test(link.hostname) && link.password) {
+        return { url: `https://${link.hostname}`, token: decodeURIComponent(link.password) };
+      }
+    } catch {
+      /* not a link */
+    }
+  }
+  return null;
+}
+
+// Names (never values) of database-looking settings, to explain a setup problem.
+function storeHint() {
+  const found = Object.keys(process.env).filter((n) => /REDIS|KV_|UPSTASH/.test(n));
+  if (!found.length) return "No database settings found on this deployment. Connect the database to this project in Vercel, then redeploy.";
+  const nonUpstash = Object.keys(process.env).some((n) => /REDIS_URL$/.test(n));
+  return `Found ${found.join(", ")}, but no Upstash Redis web (REST) access${nonUpstash ? ". This may be a non-Upstash Redis; use Upstash for Redis instead" : ""}.`;
 }
 
 async function redis(db, commands) {
@@ -30,4 +61,4 @@ function sameSite(req) {
   }
 }
 
-module.exports = { store, redis, sameSite };
+module.exports = { store, storeHint, redis, sameSite };

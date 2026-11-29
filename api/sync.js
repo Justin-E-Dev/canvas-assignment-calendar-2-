@@ -3,7 +3,7 @@
 // (Vercel → Storage → Upstash for Redis). Vercel adds its URL and token as
 // environment variables; both the KV_* and UPSTASH_* names are supported.
 
-const { store, redis, sameSite } = require("./_redis");
+const { store, storeHint, redis, sameSite } = require("./_redis");
 
 const DATA = "cac:data"; // field -> JSON value
 const META = "cac:meta"; // field -> last change time (ms)
@@ -24,7 +24,7 @@ module.exports = async function handler(req, res) {
   // Only this website's own pages may use it.
   if (!sameSite(req)) return res.status(403).json({ error: "Not allowed." });
   const db = store();
-  if (!db) return res.status(503).json({ error: "Sync isn't set up yet.", setup: true });
+  if (!db) return res.status(503).json({ error: "Sync isn't set up yet.", setup: true, hint: storeHint() });
 
   const body = req.body || {};
   try {

@@ -102,7 +102,7 @@
     if (res.status === 503 || res.status === 404) off = true;
     if (!res.ok) {
       let why = data.error || `Sync answered ${res.status}`;
-      if (res.status === 503) why = "Sync isn't set up on this web address: no database is connected to it in Vercel.";
+      if (res.status === 503) why = `Sync isn't set up on this web address. ${data.hint || "No database is connected to it in Vercel."}`;
       if (res.status === 404) why = "This web address has no sync helper (it may be an old or preview copy of the site).";
       if (res.status === 403) why = "This web address isn't allowed to sync.";
       if (res.status === 413) why = "Too much to send at once (very large notes).";
