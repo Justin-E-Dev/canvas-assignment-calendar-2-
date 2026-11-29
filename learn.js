@@ -309,6 +309,7 @@ const LearningCenter = (() => {
     courseColors = { ...colors, [PERSONAL]: PERSONAL_COLOR };
     const list = document.getElementById("classList");
     list.innerHTML = "";
+    cards = [];
     // Also show classes that have books but nothing in the Canvas feed right now
     // (no assignments due, or a past class), so those books never disappear.
     books = loadBooks();
@@ -336,8 +337,39 @@ const LearningCenter = (() => {
         find(card, course, card.querySelector("input").value);
       };
       renderShelf(card, course);
-      list.appendChild(card);
+      cards.push(card);
     }
+    columns = 0;
+    layout();
+  }
+
+  // ----- Card layout: columns with no gaps -----
+  // Each card goes into the column that's shortest so far, keeping left-to-right order.
+  let cards = [];
+  let columns = 0;
+  const MIN_CARD = 400, GAP = 18;
+  function layout() {
+    const list = document.getElementById("classList");
+    if (!list || !cards.length) return;
+    const width = list.clientWidth;
+    const n = width ? Math.max(1, Math.floor((width + GAP) / (MIN_CARD + GAP))) : 1;
+    if (n === columns && list.children.length) return;
+    columns = n;
+    const cols = Array.from({ length: n }, () => Object.assign(document.createElement("div"), { className: "class-col" }));
+    list.replaceChildren(...cols);
+    for (const card of cards) {
+      const shortest = cols.reduce((a, b) => (b.offsetHeight < a.offsetHeight ? b : a));
+      shortest.appendChild(card);
+    }
+  }
+  if (typeof ResizeObserver !== "undefined" && typeof document !== "undefined") {
+    const watch = () => {
+      const list = document.getElementById("classList");
+      if (list) new ResizeObserver(() => layout()).observe(list);
+    };
+    document.readyState === "loading" ? document.addEventListener("DOMContentLoaded", watch) : watch();
+  } else if (typeof window !== "undefined") {
+    window.addEventListener("resize", layout);
   }
 
   return { render, cleanIsbn, PERSONAL };

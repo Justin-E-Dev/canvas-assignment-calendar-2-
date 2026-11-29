@@ -373,7 +373,9 @@ select option { color: #1d1d1f; }
 /* ---------- Learning Center ---------- */
 .learn-head { padding: 16px 22px; }
 .learn-intro { margin: 0; color: var(--muted); }
-.class-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 400px), 1fr)); gap: 18px; align-items: start; }
+/* Cards are placed into columns by learn.js (each into the shortest column), so there are no gaps. */
+.class-grid { display: flex; gap: 18px; align-items: flex-start; }
+.class-col { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 18px; }
 .class-card { /* glass */
   background: var(--glass);
   -webkit-backdrop-filter: var(--blur);
