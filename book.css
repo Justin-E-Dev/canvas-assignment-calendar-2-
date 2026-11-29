@@ -582,7 +582,21 @@ mark.hit.current { background: #f6c453; box-shadow: 0 0 0 2px #f6c453; }
   box-shadow: 0 8px 30px rgba(36, 48, 122, 0.18);
   border: 1px solid var(--line);
 }
-.chat-top { display: flex; align-items: center; justify-content: space-between; padding: 2px 6px 8px; }
+.chat-top { display: flex; align-items: center; justify-content: space-between; padding: 0 2px 8px 6px; }
+.chat-min {
+  width: 28px; height: 28px; border-radius: 8px; border: 0; background: none; color: var(--muted);
+  display: grid; place-items: center; cursor: pointer;
+}
+.chat-min:hover { background: var(--navy-soft); color: var(--text); }
+.chat-open {
+  position: fixed; right: 24px; bottom: 24px; z-index: 20;
+  display: flex; align-items: center; gap: 8px;
+  padding: 12px 18px; border-radius: 999px; border: 0;
+  background: var(--navy); color: #fff; font: inherit; font-weight: 600; font-size: 0.92rem;
+  box-shadow: 0 8px 24px rgba(36, 48, 122, 0.3); cursor: pointer;
+}
+.chat-open:hover { background: var(--navy-dark); }
+.chat-open.hidden, .chat.hidden { display: none; }
 .chat-title { font-weight: 600; font-size: 0.9rem; }
 .chat-top-btns { display: flex; gap: 6px; }
 .chat-top .text-btn { padding: 3px 10px; font-size: 0.78rem; }
@@ -636,4 +650,4 @@ mark.hit.current { background: #f6c453; box-shadow: 0 0 0 2px #f6c453; }
 .chat-context { margin: 6px 6px 0; font-size: 0.72rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 :root[data-theme="dark"] .chat-log .msg.ai { background: #252b48; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .chat-log .msg.ai { background: #252b48; } }
-@media (max-width: 480px) { .chat { bottom: 8px; } .chat-log .msg { max-width: 92%; } }
+@media (max-width: 480px) { .chat-open { right: 14px; bottom: 14px; } .chat { bottom: 8px; } .chat-log .msg { max-width: 92%; } }

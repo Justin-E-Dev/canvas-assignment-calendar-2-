@@ -1241,9 +1241,8 @@
       ? `Asking about ${book.title}, Chapter ${ch.number}${ch.title ? `: ${ch.title}` : ""}`
       : `Asking about ${book.title}`;
     $("chatInput").placeholder = ch ? `Ask Gemini about Chapter ${ch.number}…` : "Ask Gemini about this book…";
-    const open = msgs.length && $("chatHide").getAttribute("aria-expanded") === "true";
-    $("chatTop").classList.toggle("hidden", !msgs.length);
-    log.classList.toggle("hidden", !open);
+    $("chatClear").classList.toggle("hidden", !msgs.length);
+    log.classList.toggle("hidden", !msgs.length);
     log.innerHTML = msgs.map((m) => m.role === "me"
       ? `<div class="msg me">${esc(m.text)}</div>`
       : `<div class="msg ai${m.error ? " error" : ""}">${m.text ? renderMarkdown(m.text).html : `<span class="spinner" aria-hidden="true"></span> ${esc(m.wait || "Thinking…")}`}</div>`).join("");
@@ -1254,8 +1253,6 @@
     if (asking || !question.trim()) return;
     asking = true;
     $("chatSend").disabled = true;
-    $("chatHide").setAttribute("aria-expanded", "true");
-    $("chatHide").textContent = "Hide";
     const msgs = chatFor();
     const history = msgs.filter((m) => !m.error && m.text).map(({ role, text }) => ({ role, text }));
     msgs.push({ role: "me", text: question.trim() });
@@ -1301,15 +1298,15 @@
     box.style.height = "";
     box.style.height = `${Math.min(box.scrollHeight, 140)}px`;
   });
-  $("chatInput").addEventListener("focus", () => {
-    if ($("chatHide").getAttribute("aria-expanded") === "false" && chatFor().length) $("chatHide").click();
-  });
-  $("chatHide").onclick = () => {
-    const open = $("chatHide").getAttribute("aria-expanded") !== "true";
-    $("chatHide").setAttribute("aria-expanded", String(open));
-    $("chatHide").textContent = open ? "Hide" : "Show";
-    drawChat();
-  };
+  // Minimize to a small "Ask Gemini" button in the corner (remembered between visits).
+  function setChatMin(min, focus) {
+    $("chat").classList.toggle("hidden", min);
+    $("chatOpen").classList.toggle("hidden", !min);
+    save("cac.chatMin", min);
+    if (!min && focus) $("chatInput").focus();
+  }
+  $("chatMin").onclick = () => setChatMin(true);
+  $("chatOpen").onclick = () => setChatMin(false, true);
   $("chatClear").onclick = () => {
     if (asking) return;
     chatFor().length = 0;
@@ -1317,7 +1314,7 @@
   };
   // Show it once the book is open, and switch conversations with the chapter.
   if (book) {
-    $("chat").classList.remove("hidden");
+    setChatMin(!!load("cac.chatMin", false));
     drawChat();
   }
 
