@@ -8,9 +8,9 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=20261129c">
+  <link rel="stylesheet" href="style.css?v=20261129e">
   <script src="theme.js"></script>
-  <script src="sync.js?v=20261129c"></script>
+  <script src="sync.js?v=20261129e"></script>
 </head>
 <body>
   <!-- Soft, blurred shapes behind the glass panels -->
@@ -172,7 +172,11 @@
         <!-- Learning Center -->
         <div id="learnView" class="hidden">
           <section class="learn-head glass">
-            <p class="learn-intro">Add the books for each class. Type an ISBN to find an exact book, or search by title or author. Open a book to read its notes, key concepts, flashcards and quiz.</p>
+            <div id="learnTabs" class="learn-tabs" role="tablist" aria-label="Learning Center">
+              <button type="button" role="tab" data-tab="courses">Courses</button>
+              <button type="button" role="tab" data-tab="personal">Personal Studies</button>
+            </div>
+            <p class="learn-intro">Open a course or module to add books and PDFs. Gemini sorts them into groups for you. Use the palette button on a card to change its color.</p>
             <p class="learn-sync"><span id="learnSync"></span> <button id="learnSyncBtn" class="link-btn" type="button">Sync now</button></p>
           </section>
           <div id="classList" class="class-grid"></div>
@@ -188,7 +192,8 @@
     </div>
   </div>
 
-  <script src="learn.js?v=20261129c"></script>
-  <script src="app.js?v=20261129c"></script>
+  <script src="library.js?v=20261129e"></script>
+  <script src="learn.js?v=20261129e"></script>
+  <script src="app.js?v=20261129e"></script>
 </body>
 </html>

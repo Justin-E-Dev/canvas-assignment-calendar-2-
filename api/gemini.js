@@ -45,6 +45,31 @@ function askPrompt(book, chapter, notes, history, question) {
   ].filter(Boolean).join("\n\n");
 }
 
+// Course pages: a title for an uploaded PDF, and sorting a course's books and PDFs into groups.
+function pdfTitlePrompt(fileName, text, course) {
+  return `A student uploaded a PDF${course ? ` to their folder "${course}"` : ""}. File name: ${fileName || "(none)"}
+Here is the start of it:
+<<<
+${text || "(no readable text)"}
+>>>
+Give it a short, clear title (2-8 words) that says what it is, like "Week 3 Lecture: TCP Congestion Control" or "Homework 2: Probability" or "Syllabus".
+Output exactly one line and nothing else:
+TITLE: the title`;
+}
+function organizePrompt(course, items) {
+  return `A student's study folder "${course || "Study folder"}" contains these items (short id | type | details):
+${items.map((it) => `${it.ref} | ${it.type} | ${it.title}${it.detail ? ` (${it.detail})` : ""}`).join("\n")}
+
+Sort them into a few clear groups a student would find useful, like "Textbooks", "Lecture slides", "Assignments", "Week 3", "Exam review" or "Readings".
+Use 1-6 groups (fewer for fewer items); put every item in exactly one group; order groups in a sensible study order and items within a group sensibly (e.g. by week or chapter).
+Output exactly this format and nothing else:
+GROUP: group name
+ITEM: short id
+ITEM: short id
+GROUP: group name
+ITEM: short id`;
+}
+
 // ---------- Input checks ----------
 const clip = (v, n) => String(v ?? "").trim().slice(0, n);
 
@@ -452,8 +477,28 @@ module.exports = async function handler(req, res) {
 
   const body = req.body || {};
   const action = body.action;
-  if (!["chapters", "chapter", "outline", "concepts", "flashcards", "quiz", "section", "ask"].includes(action)) {
+  if (!["chapters", "chapter", "outline", "concepts", "flashcards", "quiz", "section", "ask", "pdftitle", "organize"].includes(action)) {
     return res.status(400).json({ error: "Unknown action." });
+  }
+  if (action === "pdftitle" || action === "organize") {
+    let text;
+    if (action === "pdftitle") {
+      text = pdfTitlePrompt(clip(body.fileName, 200), clip(body.text, 3000), clip(body.course, 150));
+    } else {
+      const items = (Array.isArray(body.items) ? body.items : []).slice(0, 150).map((it) => ({
+        ref: clip(it && it.ref, 10), type: clip(it && it.type, 10), title: clip(it && it.title, 200), detail: clip(it && it.detail, 200),
+      })).filter((it) => it.ref && it.title);
+      if (!items.length) return res.status(400).json({ error: "Nothing to organize." });
+      text = organizePrompt(clip(body.course, 150), items);
+    }
+    const soFar = clip(body.soFar, 24000);
+    try {
+      return await streamRound(res, text + (soFar ? continuation(soFar) : ""), clip(body.prefer, 80), []);
+    } catch (err) {
+      console.error("gemini", action, err);
+      if (!res.headersSent) return res.status(502).json({ error: "Gemini had a problem.", retryAfter: 5 });
+      return res.end();
+    }
   }
   const book = readBook(body.book);
   if (!book) return res.status(400).json({ error: "Missing book details." });

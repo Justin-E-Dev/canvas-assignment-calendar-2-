@@ -220,7 +220,14 @@
 
   // ---------- Header and book card ----------
   document.title = `${book.title} – Book Dashboard`;
-  $("topCourse").textContent = course;
+  // Course or module name, and a way back to it.
+  const courseName = typeof Library !== "undefined" ? Library.nameFor(course) : course;
+  $("topCourse").textContent = courseName;
+  document.querySelectorAll(".side-back").forEach((a) => {
+    a.href = `course.html?${new URLSearchParams({ key: course })}`;
+    const label = a.querySelector("span");
+    if (label) label.textContent = `Back to ${courseName}`;
+  });
   $("topTitle").textContent = book.title;
   $("bookTitle").textContent = book.title;
   $("bookAuthors").textContent = (book.authors || []).join(", ");
@@ -353,7 +360,7 @@
       res = await fetch("/api/gemini", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...payload, book: { ...book, course: course === "My Books" ? "" : course }, prefer: modelMemory.prefer, avoid: modelMemory.avoid || [] }),
+        body: JSON.stringify({ ...payload, book: { ...book, course: course === "My Books" ? "" : courseName }, prefer: modelMemory.prefer, avoid: modelMemory.avoid || [] }),
         signal: AbortSignal.timeout(65000),
       });
     } catch (e) {

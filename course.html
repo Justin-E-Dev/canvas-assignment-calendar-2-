@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Course · Efficient Learning</title>
+  <link rel="icon" href="logo.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css?v=20261129e">
+  <script src="theme.js"></script>
+  <script src="sync.js?v=20261129e"></script>
+</head>
+<body>
+  <div class="backdrop" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
+
+  <div class="shell">
+    <aside class="side glass">
+      <a class="brand" href="index.html#board" aria-label="Efficient Learning home">
+        <svg class="logo-mark" viewBox="0 0 40 40" aria-hidden="true">
+        <defs>
+        <linearGradient id="el-bg" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" stop-color="#6b95ff"/>
+        <stop offset="1" stop-color="#2d3b8e"/>
+        </linearGradient>
+        </defs>
+        <rect width="40" height="40" rx="11" fill="url(#el-bg)"/>
+        <path d="M8 14.5c4-1.6 8-1.4 12 1 4-2.4 8-2.6 12-1v13.5c-4-1.6-8-1.4-12 1-4-2.4-8-2.6-12-1z" fill="#fff" fill-opacity="0.16" stroke="#fff" stroke-width="1.8" stroke-linejoin="round"/>
+        <path d="M20 15.5v13.5" stroke="#fff" stroke-width="1.6" stroke-opacity="0.7"/>
+        <path d="M12 24.5l4.5-4 3.5 2.2 6.5-6.2" fill="none" stroke="#ffd27a" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M23.3 15.8h3.5v3.5" fill="none" stroke="#ffd27a" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <span class="logo-text"><strong>Efficient</strong><span>Learning</span></span>
+      </a>
+
+      <nav class="side-nav" aria-label="Sections">
+        <a href="index.html#board">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="3"/><path d="M3 9h18M8 2v4M16 2v4"/></svg>
+          <span>Assignment Board</span>
+        </a>
+        <a href="index.html#learn" class="active">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h6a3 3 0 0 1 3 3v12a2 2 0 0 0-2-2H3zM21 5h-6a3 3 0 0 0-3 3v12a2 2 0 0 1 2-2h7z"/></svg>
+          <span>Learning Center</span>
+        </a>
+      </nav>
+
+      <div class="side-actions">
+        <button class="side-btn" type="button" data-theme-btn>Auto mode</button>
+      </div>
+    </aside>
+
+    <div class="main">
+      <a class="back-link" href="index.html#learn">&lsaquo; Learning Center</a>
+
+      <!-- Cover banner -->
+      <header id="hero" class="course-hero">
+        <span class="cover-shape a"></span><span class="cover-shape b"></span>
+        <p id="heroCode" class="cover-code"></p>
+        <div class="hero-title-row">
+          <h1 id="heroTitle"></h1>
+          <input id="heroTitleInput" class="hero-title-input hidden" type="text" maxlength="80" aria-label="Module name">
+        </div>
+        <p id="heroCount" class="hero-count"></p>
+        <div class="hero-tools">
+          <button id="renameBtn" class="hero-btn hidden" type="button" title="Rename">Rename</button>
+          <button id="colorBtn" class="hero-btn" type="button" title="Change color">Color</button>
+          <button id="deleteModuleBtn" class="hero-btn hidden" type="button" title="Delete this module">Delete</button>
+        </div>
+      </header>
+
+      <!-- Add things -->
+      <section class="glass course-actions">
+        <button id="addBookBtn" class="btn" type="button">+ Add book</button>
+        <label class="btn btn-ghost file-btn">
+          Upload PDF
+          <input id="pdfInput" type="file" accept="application/pdf,.pdf" multiple hidden>
+        </label>
+        <button id="organizeBtn" class="btn btn-ghost" type="button">Organize with Gemini</button>
+        <p id="courseStatus" class="course-status" aria-live="polite"></p>
+      </section>
+
+      <!-- Book search (moved here from the Learning Center) -->
+      <section id="bookSearch" class="glass book-search hidden">
+        <form id="bookForm" class="book-form">
+          <input id="bookQuery" type="search" placeholder="ISBN, or search by title or author" aria-label="ISBN or book search">
+          <button class="btn" type="submit">Find</button>
+        </form>
+        <div id="bookResults" class="results"></div>
+      </section>
+
+      <!-- Books and PDFs, grouped -->
+      <div id="groups" class="course-groups"></div>
+      <p id="missingCourse" class="glass course-missing hidden">This module was deleted. <a href="index.html#learn">Back to the Learning Center</a></p>
+    </div>
+  </div>
+
+  <script src="library.js?v=20261129e"></script>
+  <script src="books.js?v=20261129e"></script>
+  <script src="course.js?v=20261129e"></script>
+</body>
+</html>

@@ -249,7 +249,9 @@ if (typeof document !== "undefined") {
   function assignColors() {
     const courses = [...new Set(state.events.map((e) => e.course))].sort();
     state.courseColors = {};
-    courses.forEach((c, i) => (state.courseColors[c] = COLORS[i % COLORS.length]));
+    // Colors you picked in the Learning Center win; otherwise the built-in ones.
+    const picked = typeof Library !== "undefined" ? Library.courseColors() : {};
+    courses.forEach((c, i) => (state.courseColors[c] = picked[c] || COLORS[i % COLORS.length]));
   }
 
   const visible = () => state.events.filter((e) => !(state.hideDone && state.done.has(e.id)));
@@ -425,6 +427,11 @@ if (typeof document !== "undefined") {
     });
   }
   window.addEventListener("hashchange", showView);
+  // A color picked in the Learning Center shows on the board right away.
+  window.onCourseColorsChanged = () => {
+    assignColors();
+    renderAll();
+  };
 
   // ----- Detail popup -----
   function showDetail(e) {

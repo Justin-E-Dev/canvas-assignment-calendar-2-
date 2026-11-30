@@ -10,28 +10,35 @@
     "cac.estimates": "estimates",
     "cac.quizScores": "quizScores",
     "cac.myNotes": "myNotes",
+    "cac.modules": "modules",
+    "cac.pdfs": "pdfs",
+    "cac.courseColors": "courseColors",
+    "cac.organize": "organize",
   };
   // Books are combined book by book instead of one device's list replacing
   // another's, so a book added on one device is never wiped out by another.
   const BOOK_FIELDS = ["books", "booksRemoved"];
   // My Notes are combined note by note too: { "<note id>": { ..., at } }, newest edit wins;
   // a deleted note stays as { deleted: true, at } so the deletion reaches other devices.
-  const MERGED = [...BOOK_FIELDS, "myNotes"];
+  // Personal Studies modules and PDF details work the same way.
+  const BY_ID = ["myNotes", "modules", "pdfs"];
+  const MERGED = [...BOOK_FIELDS, ...BY_ID];
+  const keyOf = (f) => Object.keys(WHOLE).find((k) => WHOLE[k] === f);
   function mergeNotes(a, b) {
     const out = { ...(a || {}) };
     for (const [id, n] of Object.entries(b || {})) if (!out[id] || (n && n.at || 0) > (out[id].at || 0)) out[id] = n;
     return out;
   }
-  // Combine the server's notes with this device's; returns true if this device's copy changed.
-  function combineNotes(server) {
-    const local = read("cac.myNotes", undefined);
+  // Combine the server's copy of a by-id field with this device's; returns true if this device's copy changed.
+  function combineById(field, server) {
+    const local = read(keyOf(field), undefined);
     const merged = mergeNotes(server, local);
     let changed = false;
     if (!same(merged, local || {}) && (local !== undefined || Object.keys(merged).length)) {
-      if (!write("cac.myNotes", merged)) throw new Error(FULL);
+      if (!write(keyOf(field), merged)) throw new Error(FULL);
       changed = true;
     }
-    if (!same(merged, server || {})) meta.dirty.myNotes = true;
+    if (!same(merged, server || {})) meta.dirty[field] = true;
     return changed;
   }
   const GEN = "cac.genNotes";
@@ -194,11 +201,14 @@
     if (off) return;
     if (pushing) return pushing.then(push);
     pushing = (async () => {
-      if (meta.dirty.myNotes) {
+      const byId = BY_ID.filter((f) => meta.dirty[f]);
+      if (byId.length) {
         try {
-          const { values } = await api({ op: "get", fields: ["myNotes"] });
-          combineNotes(values.myNotes ? values.myNotes.value : undefined);
-          if (values.myNotes) meta.known.myNotes = { at: values.myNotes.at, h: hash(JSON.stringify(values.myNotes.value)) };
+          const { values } = await api({ op: "get", fields: byId });
+          for (const f of byId) {
+            combineById(f, values[f] ? values[f].value : undefined);
+            if (values[f]) meta.known[f] = { at: values[f].at, h: hash(JSON.stringify(values[f].value)) };
+          }
           saveMeta();
         } catch (err) {
           setStatus("error", `Couldn't send changes: ${err.message}`);
@@ -316,9 +326,10 @@
           if (values[f]) meta.known[f] = { at: values[f].at, h: hash(JSON.stringify(values[f].value)) };
         }
       }
-      if (values.myNotes) {
-        if (combineNotes(values.myNotes.value)) changed = true;
-        meta.known.myNotes = { at: values.myNotes.at, h: hash(JSON.stringify(values.myNotes.value)) };
+      for (const f of BY_ID) {
+        if (!values[f]) continue;
+        if (combineById(f, values[f].value)) changed = true;
+        meta.known[f] = { at: values[f].at, h: hash(JSON.stringify(values[f].value)) };
       }
       for (const [f, { value, at }] of Object.entries(values)) {
         if (MERGED.includes(f)) continue;
@@ -414,7 +425,8 @@
     for (const k of ["cac.done", "cac.estimates", "cac.quizScores"]) {
       if (data[k] !== undefined) out[k] = firstMerge(WHOLE[k], read(k, undefined), data[k]);
     }
-    if (data["cac.myNotes"]) out["cac.myNotes"] = mergeNotes(read("cac.myNotes", {}), data["cac.myNotes"]);
+    for (const f of BY_ID) if (data[keyOf(f)]) out[keyOf(f)] = mergeNotes(read(keyOf(f), {}), data[keyOf(f)]);
+    for (const k of ["cac.courseColors", "cac.organize"]) if (data[k]) out[k] = { ...data[k], ...read(k, {}) };
     if (data[GEN]) {
       const gen = read(GEN, {}) || {};
       for (const [id, book] of Object.entries(data[GEN])) gen[id] = firstMerge(`gen:${id}`, gen[id], book);

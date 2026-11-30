@@ -14,6 +14,6 @@ search for the table of contents, one Write per file, no browser testing.
 
 ## Cache busting
 
-`index.html` and `book.html` load their CSS/JS with `?v=<version>`. When you change
-`style.css`, `app.js`, `learn.js`, `sync.js`, `book.js` or `book.css`, bump that version in both
-HTML files so browsers load the new files.
+`index.html`, `book.html` and `course.html` load their CSS/JS with `?v=<version>`. When you change
+`style.css`, `app.js`, `learn.js`, `sync.js`, `book.js`, `book.css`, `library.js`, `books.js` or `course.js`,
+bump that version in all three HTML files so browsers load the new files.

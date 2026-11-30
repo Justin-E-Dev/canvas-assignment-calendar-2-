@@ -1,378 +1,141 @@
-// Learning Center: a card for every class where you can add its books.
-// Books are found by ISBN or by searching Open Library (with Google Books as a
-// backup). Your book list is saved in this browser and synced to your other
-// devices by sync.js (removed books are remembered in cac.booksRemoved so the
-// sync knows a missing book was removed, not just never seen).
+// Learning Center: a cover card for every Canvas course, and a Personal Studies tab
+// with your own modules (folders). Each card opens its course page (course.html),
+// where you add books and PDFs. Colors are picked from a grid (library.js).
 
 const LearningCenter = (() => {
-  const BOOKS_KEY = "cac.books";
-
   const esc = (s) =>
     String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const TAB_KEY = "cac.learnTab";
+  let tab = Library.load(TAB_KEY, "courses") === "personal" ? "personal" : "courses";
+  let feedCourses = [];
 
-  function loadBooks() {
-    try {
-      return JSON.parse(localStorage.getItem(BOOKS_KEY)) || {};
-    } catch {
-      return {};
-    }
-  }
-  // Saves to browser storage. If it's full (Gemini notes can fill it), make room
-  // by dropping things that are easy to get back, then try again.
-  function store(key, value) {
-    const text = JSON.stringify(value);
-    try {
-      localStorage.setItem(key, text);
-      return true;
-    } catch {
-      for (const spare of ["cac.coverCache", "cac.lastIcs"]) {
-        try {
-          localStorage.removeItem(spare);
-          localStorage.setItem(key, text);
-          return true;
-        } catch {
-          /* still full */
-        }
-      }
-      return false;
-    }
-  }
-  function saveBooks() {
-    if (!store(BOOKS_KEY, books)) {
-      alert("Your browser's storage is full, so that book couldn't be saved. Removing some generated book notes will free up space.");
-    }
-  }
-  const bookId = (b) => b.isbn || b.title;
-  // Remember a removal (by class and book) so other devices drop it too.
-  function noteRemoved(course, b) {
-    let removed = {};
-    try {
-      removed = JSON.parse(localStorage.getItem("cac.booksRemoved")) || {};
-    } catch {
-      /* start fresh */
-    }
-    removed[`${course}|${bookId(b)}`] = Date.now();
-    store("cac.booksRemoved", removed);
-  }
-  // Always start from what's saved, so a change synced in from another device
-  // (or another tab) isn't overwritten by an old copy.
-  let books = loadBooks(); // { "BIO 101": [ {title, authors, year, isbn, cover, addedAt} ] }
+  const PALETTE_ICON = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.7-.9 1.4-1.8-.3-.8.2-1.7 1.1-1.7H17a4 4 0 0 0 4-4c0-5-4-10.5-9-10.5z"/><circle cx="7.5" cy="11" r="1.2"/><circle cx="10.5" cy="7" r="1.2"/><circle cx="15" cy="7.5" r="1.2"/></svg>`;
 
-  // ---------- ISBN ----------
-  function cleanIsbn(text) {
-    const s = String(text).replace(/[\s-]/g, "").toUpperCase();
-    return /^\d{9}[\dX]$/.test(s) || /^97[89]\d{10}$/.test(s) ? s : null;
+  function counts(key) {
+    const books = ((Library.load("cac.books", {}) || {})[key] || []).length;
+    const pdfs = Library.pdfs(key).length;
+    const parts = [];
+    if (books) parts.push(`${books} book${books === 1 ? "" : "s"}`);
+    if (pdfs) parts.push(`${pdfs} PDF${pdfs === 1 ? "" : "s"}`);
+    return parts.join(" · ") || "Nothing added yet";
   }
 
-  // ---------- Book lookups ----------
-  async function getJson(url) {
-    const res = await fetch(url);
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    return res.json();
-  }
-
-  const httpsUrl = (u) => (u ? u.replace(/^http:\/\//, "https://") : "");
-
-  function fromGoogle(item) {
-    const v = item.volumeInfo || {};
-    const ids = v.industryIdentifiers || [];
-    const isbn = (ids.find((i) => i.type === "ISBN_13") || ids.find((i) => i.type === "ISBN_10") || {}).identifier || "";
-    const img = v.imageLinks || {};
-    return {
-      title: v.title + (v.subtitle ? `: ${v.subtitle}` : ""),
-      authors: v.authors || [],
-      year: (v.publishedDate || "").slice(0, 4),
-      isbn,
-      cover: httpsUrl(img.thumbnail || img.smallThumbnail).replace("&edge=curl", ""),
-    };
-  }
-
-  async function lookupIsbn(isbn) {
-    try {
-      const data = await getJson(
-        `https://openlibrary.org/api/books?bibkeys=ISBN:${isbn}&format=json&jscmd=data`
-      );
-      const b = data[`ISBN:${isbn}`];
-      if (b) {
-        return [{
-          title: b.title + (b.subtitle ? `: ${b.subtitle}` : ""),
-          authors: (b.authors || []).map((a) => a.name),
-          year: (String(b.publish_date || "").match(/\d{4}/) || [""])[0],
-          isbn,
-          cover: (b.cover && (b.cover.large || b.cover.medium)) || `https://covers.openlibrary.org/b/isbn/${isbn}-L.jpg?default=false`,
-        }];
-      }
-    } catch {
-      /* try Google Books next */
-    }
-    const g = await getJson(`https://www.googleapis.com/books/v1/volumes?q=isbn:${isbn}`);
-    return (g.items || []).slice(0, 1).map(fromGoogle).map((b) => ({ ...b, isbn }));
-  }
-
-  async function searchBooks(query) {
-    const q = encodeURIComponent(query);
-    try {
-      const data = await getJson(
-        `https://openlibrary.org/search.json?q=${q}&limit=12&fields=key,title,subtitle,author_name,first_publish_year,isbn,cover_i`
-      );
-      const found = (data.docs || []).map((d) => {
-        const isbns = d.isbn || [];
-        return {
-          title: d.title + (d.subtitle ? `: ${d.subtitle}` : ""),
-          authors: d.author_name || [],
-          year: d.first_publish_year ? String(d.first_publish_year) : "",
-          isbn: isbns.find((i) => i.length === 13) || isbns[0] || "",
-          cover: d.cover_i ? `https://covers.openlibrary.org/b/id/${d.cover_i}-L.jpg` : "",
-        };
-      });
-      if (found.length) return found;
-    } catch {
-      /* try Google Books next */
-    }
-    const g = await getJson(`https://www.googleapis.com/books/v1/volumes?q=${q}&maxResults=12&printType=books`);
-    return (g.items || []).map(fromGoogle);
-  }
-
-  // ---------- Rendering ----------
-  // ---------- Real cover images ----------
-  // A cover found once (here or on the book page) is remembered in cac.coverCache.
-  // Books without a working cover get a lookup on Google Books; if that finds
-  // nothing, a plain book icon is shown instead of a made-up cover.
-  const BOOK_ICON = `<svg class="cover-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5a2 2 0 0 1 2-2h12v16H6a2 2 0 0 0-2 2V5Z"/><path d="M6 19h12v2H6a2 2 0 0 1 0-4"/></svg>`;
-  const coverKeyOf = (b) => b.isbn || `${b.title}|${(b.authors || [])[0] || ""}`;
-  function coverCache() {
-    try {
-      return JSON.parse(localStorage.getItem("cac.coverCache")) || {};
-    } catch {
-      return {};
-    }
-  }
-  function rememberCover(b, src) {
-    const cache = coverCache();
-    cache[coverKeyOf(b)] = src;
-    try {
-      localStorage.setItem("cac.coverCache", JSON.stringify(cache));
-    } catch {
-      /* storage full or unavailable */
-    }
-  }
-
-  function coverHtml(b) {
-    const src = coverCache()[coverKeyOf(b)] || b.cover;
-    if (!src) return `<div class="cover no-cover" data-key="${esc(coverKeyOf(b))}">${BOOK_ICON}</div>`;
-    return `<div class="cover" data-key="${esc(coverKeyOf(b))}"><img src="${esc(src)}" alt="Cover of ${esc(b.title)}" loading="lazy"></div>`;
-  }
-
-  async function googleCover(b) {
-    const clean = b.title.replace(/\[[^\]]*\]|\([^)]*\)/g, "").trim();
-    const q = b.isbn ? `isbn:${b.isbn}` : `intitle:${clean}${(b.authors || [])[0] ? `+inauthor:${b.authors[0].split(" ").pop()}` : ""}`;
-    try {
-      const res = await fetch(`https://www.googleapis.com/books/v1/volumes?q=${encodeURIComponent(q)}&maxResults=3`);
-      if (!res.ok) return null;
-      for (const it of (await res.json()).items || []) {
-        const l = (it.volumeInfo || {}).imageLinks || {};
-        const raw = l.thumbnail || l.smallThumbnail;
-        if (raw) return raw.replace(/^http:/, "https:").replace("&edge=curl", "");
-      }
-    } catch {
-      /* no cover */
-    }
-    return null;
-  }
-
-  // After a list of books is drawn: swap broken or missing covers for real ones.
-  function fixCovers(container, list) {
-    container.querySelectorAll(".cover").forEach((box, i) => {
-      const b = list[i];
-      if (!b) return;
-      const lookUp = async () => {
-        const src = await googleCover(b);
-        if (src) {
-          box.classList.remove("no-cover");
-          box.innerHTML = `<img src="${esc(src)}" alt="Cover of ${esc(b.title)}">`;
-          box.querySelector("img").onerror = () => (box.innerHTML = BOOK_ICON);
-          rememberCover(b, src);
-        } else {
-          box.innerHTML = BOOK_ICON;
-        }
-      };
-      const img = box.querySelector("img");
-      if (!img) lookUp();
-      else img.onerror = () => {
-        box.innerHTML = BOOK_ICON;
-        lookUp();
-      };
-    });
-  }
-
-  function bookTile(b, buttonLabel, buttonClass) {
-    const by = b.authors && b.authors.length ? b.authors.slice(0, 2).join(", ") : "";
-    return `<div class="book">
-      ${coverHtml(b)}
-      <div class="book-info">
-        <div class="book-title">${esc(b.title)}</div>
-        ${by ? `<div class="book-meta">${esc(by)}</div>` : ""}
-        <div class="book-meta">${[b.year, b.isbn && `ISBN ${b.isbn}`].filter(Boolean).map(esc).join(" · ")}</div>
+  // One cover card. kind: "course" | "module"
+  function coverCard(key, { title, code, color, kind, id }) {
+    const text = Library.textOn(color);
+    return `<article class="cover-card" style="--cc:${color};--cc2:${Library.shade(color, -0.38)};--ct:${text}">
+      <div class="cover-art">
+        <span class="cover-shape a"></span><span class="cover-shape b"></span>
+        ${code ? `<span class="cover-code">${esc(code)}</span>` : `<span class="cover-code">${kind === "module" ? "Module" : "Course"}</span>`}
+        <h3 class="cover-name" title="${esc(key)}">${esc(title)}</h3>
+        <button class="cover-color" type="button" data-key="${esc(key)}" data-kind="${kind}" data-id="${esc(id || "")}" aria-label="Change color of ${esc(title)}" title="Change color">${PALETTE_ICON}</button>
       </div>
-      <button class="btn btn-small ${buttonClass}">${buttonLabel}</button>
-    </div>`;
+      <div class="cover-foot">
+        <span class="cover-count">${esc(counts(key))}</span>
+        <a class="btn btn-small" href="course.html?${new URLSearchParams({ key })}">Open ${kind === "module" ? "module" : "course"}</a>
+      </div>
+    </article>`;
   }
 
-  const sameBook = (a, b) => (a.isbn && a.isbn === b.isbn) || (a.title === b.title && a.year === b.year);
+  function courseList() {
+    // Canvas courses, plus any class that has books or PDFs but nothing in the feed right now.
+    const books = Library.load("cac.books", {}) || {};
+    const moduleKeys = new Set(Library.modules().map((m) => m.key));
+    const extra = [...Object.keys(books).filter((k) => (books[k] || []).length), ...Library.pdfs().map((p) => p.key)]
+      .filter((k) => k && k !== "My Books" && !k.startsWith("module:") && !moduleKeys.has(k) && !feedCourses.includes(k));
+    return [...feedCourses, ...[...new Set(extra)].sort()];
+  }
 
-  function renderShelf(card, course) {
-    books = loadBooks();
-    const shelf = card.querySelector(".shelf");
-    const list = books[course] || [];
-    if (!list.length) {
-      shelf.innerHTML = `<p class="shelf-empty">No books yet.</p>`;
-      return;
-    }
-    shelf.innerHTML = list.map((b) => bookTile(b, "Remove", "btn-ghost")).join("");
-    fixCovers(shelf, list);
-    shelf.querySelectorAll(".book").forEach((el, i) => {
-      // "Open" goes to the book's dashboard page.
-      const b = list[i];
-      const url = `book.html?${new URLSearchParams({ course, book: b.isbn || b.title, c: courseColors[course] || "" })}`;
-      const open = Object.assign(document.createElement("a"), { className: "btn btn-small book-open", href: url, textContent: "Open" });
-      const actions = document.createElement("div");
-      actions.className = "book-actions";
-      const remove = el.querySelector("button");
-      remove.replaceWith(actions);
-      actions.append(open, remove);
-      remove.onclick = () => {
-        books = loadBooks();
-        const list = books[course] || [];
-        const at = list.findIndex((x) => bookId(x) === bookId(b));
-        if (at >= 0) list.splice(at, 1);
-        if (!list.length) delete books[course];
-        noteRemoved(course, b);
-        saveBooks();
-        renderShelf(card, course);
-      };
+  function draw() {
+    const root = document.getElementById("classList");
+    if (!root) return;
+    document.querySelectorAll("#learnTabs button").forEach((b) => {
+      const on = b.dataset.tab === tab;
+      b.classList.toggle("on", on);
+      b.setAttribute("aria-selected", String(on));
     });
-  }
-
-  function showResults(card, course, results, note) {
-    const box = card.querySelector(".results");
-    box.innerHTML =
-      `<div class="results-head"><span>${esc(note)}</span><button class="link-btn">Close</button></div>` +
-      `<div class="result-grid${results.length === 1 ? " single" : ""}">${results
-        .map((b) => {
-          const added = (books[course] || []).some((x) => sameBook(x, b));
-          return bookTile(b, added ? "Added" : "Add", added ? "btn-ghost" : "");
-        })
-        .join("")}</div>`;
-    box.querySelector(".link-btn").onclick = () => (box.innerHTML = "");
-    box.querySelectorAll(".result-grid .book").forEach((el, i) => {
-      const btn = el.querySelector("button");
-      if (btn.textContent === "Added") btn.disabled = true;
-      btn.onclick = () => {
-        books = loadBooks();
-        const list = (books[course] ||= []);
-        if (!list.some((x) => sameBook(x, results[i]))) list.push({ ...results[i], addedAt: Date.now() });
-        saveBooks();
-        btn.textContent = "Added";
-        btn.classList.add("btn-ghost");
-        btn.disabled = true;
-        renderShelf(card, course);
-      };
-    });
-  }
-
-  async function find(card, course, query) {
-    const box = card.querySelector(".results");
-    query = query.trim();
-    if (!query) return;
-    const isbn = cleanIsbn(query);
-    box.innerHTML = `<p class="results-msg">${isbn ? "Looking up that ISBN…" : "Searching…"}</p>`;
-    try {
-      const results = isbn ? await lookupIsbn(isbn) : await searchBooks(query);
-      if (!results.length) {
-        box.innerHTML = `<p class="results-msg">${
-          isbn ? "No book found with that ISBN. Check the number, or search by title instead." : "No books found. Try different words."
-        }</p>`;
-        return;
-      }
-      showResults(card, course, results, isbn ? "Found this book:" : `${results.length} results for “${query}”`);
-    } catch {
-      box.innerHTML = `<p class="results-msg error">Couldn't reach the book search. Check your connection and try again.</p>`;
+    if (tab === "courses") {
+      const list = courseList();
+      root.innerHTML = list.length
+        ? list.map((name) => {
+          const { code, title } = Library.parseCourse(name);
+          return coverCard(name, { title, code, color: Library.colorFor(name), kind: "course" });
+        }).join("")
+        : `<p class="learn-empty">Your Canvas courses show up here once your calendar is loaded.</p>`;
+    } else {
+      root.innerHTML = Library.modules().map((m) => coverCard(m.key, { title: m.name, color: m.color, kind: "module", id: m.id })).join("") +
+        `<button class="cover-card cover-new" type="button" id="newModuleBtn">
+          <span class="cover-new-plus" aria-hidden="true">+</span>
+          <span><strong>New module</strong><span class="cover-new-sub">A folder for anything you're studying on your own</span></span>
+        </button>`;
+      document.getElementById("newModuleBtn").onclick = newModule;
     }
-  }
-
-  let courseColors = {};
-  // A shelf for books that aren't for any class. It works like a class card.
-  const PERSONAL = "My Books";
-  const PERSONAL_COLOR = "#8a94a6";
-
-  function render(courses, colors) {
-    courseColors = { ...colors, [PERSONAL]: PERSONAL_COLOR };
-    const list = document.getElementById("classList");
-    list.innerHTML = "";
-    cards = [];
-    // Also show classes that have books but nothing in the Canvas feed right now
-    // (no assignments due, or a past class), so those books never disappear.
-    books = loadBooks();
-    const extra = Object.keys(books).filter((c) => c !== PERSONAL && !courses.includes(c) && (books[c] || []).length);
-    for (const c of extra) courseColors[c] ||= "#8a94a6";
-    const all = [...courses.filter((c) => c !== PERSONAL), ...extra.sort(), PERSONAL];
-    for (const course of all) {
-      const personal = course === PERSONAL;
-      const card = document.createElement("section");
-      card.className = "class-card" + (personal ? " personal" : "");
-      card.style.setProperty("--c", courseColors[course]);
-      card.innerHTML = `
-        <div class="class-band"><h3>${esc(course)}</h3>${personal ? `<span class="class-note">Any book, not tied to a class</span>` : ""}</div>
-        <div class="class-body">
-          <h4>Books</h4>
-          <div class="shelf"></div>
-          <form class="book-form">
-            <input type="search" placeholder="ISBN, or search by title or author" aria-label="ISBN or book search for ${esc(course)}">
-            <button class="btn" type="submit">Find</button>
-          </form>
-          <div class="results"></div>
-        </div>`;
-      card.querySelector("form").onsubmit = (ev) => {
+    root.querySelectorAll(".cover-color").forEach((btn) => {
+      btn.onclick = (ev) => {
         ev.preventDefault();
-        find(card, course, card.querySelector("input").value);
+        const { key, kind, id } = btn.dataset;
+        Library.pickColor(btn, Library.colorFor(key), (hex) => {
+          if (kind === "module") Library.updateModule(id, { color: hex });
+          else Library.setCourseColor(key, hex);
+          draw();
+          if (window.onCourseColorsChanged) window.onCourseColorsChanged();
+        });
       };
-      renderShelf(card, course);
-      cards.push(card);
-    }
-    columns = 0;
-    layout();
+    });
   }
 
-  // ----- Card layout: columns with no gaps -----
-  // Each card goes into the column that's shortest so far, keeping left-to-right order.
-  let cards = [];
-  let columns = 0;
-  const MIN_CARD = 400, GAP = 18;
-  function layout() {
-    const list = document.getElementById("classList");
-    if (!list || !cards.length) return;
-    const width = list.clientWidth;
-    const n = width ? Math.max(1, Math.floor((width + GAP) / (MIN_CARD + GAP))) : 1;
-    if (n === columns && list.children.length) return;
-    columns = n;
-    const cols = Array.from({ length: n }, () => Object.assign(document.createElement("div"), { className: "class-col" }));
-    list.replaceChildren(...cols);
-    for (const card of cards) {
-      const shortest = cols.reduce((a, b) => (b.offsetHeight < a.offsetHeight ? b : a));
-      shortest.appendChild(card);
-    }
-  }
-  if (typeof ResizeObserver !== "undefined" && typeof document !== "undefined") {
-    const watch = () => {
-      const list = document.getElementById("classList");
-      if (list) new ResizeObserver(() => layout()).observe(list);
+  // "New module": name it and pick a color.
+  function newModule() {
+    const modal = document.createElement("div");
+    modal.className = "modal";
+    let color = Library.PALETTE[(Library.modules().length * 5 + 3) % Library.PALETTE.length];
+    modal.innerHTML = `<form class="modal-card new-module">
+      <button type="button" class="close" aria-label="Close">&times;</button>
+      <h3>New module</h3>
+      <label for="moduleName">Name</label>
+      <input id="moduleName" type="text" maxlength="80" placeholder="e.g. Spanish practice, LSAT prep, Coding" required>
+      <p class="label">Color theme</p>
+      <div class="color-grid">${Library.PALETTE.map((c) => `<button type="button" class="swatch${c === color ? " on" : ""}" style="--sw:${c}" data-c="${c}" aria-label="${c}" title="${c}"></button>`).join("")}</div>
+      <div class="actions"><button class="btn" type="submit">Create module</button></div>
+    </form>`;
+    document.body.appendChild(modal);
+    const close = () => modal.remove();
+    modal.querySelector(".close").onclick = close;
+    modal.onclick = (ev) => { if (ev.target === modal) close(); };
+    modal.querySelector(".color-grid").onclick = (ev) => {
+      const sw = ev.target.closest(".swatch");
+      if (!sw) return;
+      color = sw.dataset.c;
+      modal.querySelectorAll(".swatch").forEach((s) => s.classList.toggle("on", s === sw));
     };
-    document.readyState === "loading" ? document.addEventListener("DOMContentLoaded", watch) : watch();
-  } else if (typeof window !== "undefined") {
-    window.addEventListener("resize", layout);
+    modal.querySelector("form").onsubmit = (ev) => {
+      ev.preventDefault();
+      const name = modal.querySelector("#moduleName").value.trim();
+      if (!name) return;
+      const m = Library.addModule(name, color);
+      close();
+      location.href = `course.html?${new URLSearchParams({ key: m.key })}`;
+    };
+    modal.querySelector("#moduleName").focus();
   }
 
-  return { render, cleanIsbn, PERSONAL };
+  function render(courses) {
+    feedCourses = courses.filter((c) => c !== "My Books");
+    const tabs = document.getElementById("learnTabs");
+    if (tabs && !tabs.dataset.wired) {
+      tabs.dataset.wired = "1";
+      tabs.onclick = (ev) => {
+        const b = ev.target.closest("button[data-tab]");
+        if (!b) return;
+        tab = b.dataset.tab;
+        Library.save(TAB_KEY, tab);
+        draw();
+      };
+    }
+    draw();
+  }
+
+  return { render, draw };
 })();
 
 if (typeof module !== "undefined") module.exports = LearningCenter;

@@ -6,7 +6,8 @@ A bold, colorful assignment board built from your Canvas calendar feed. It shows
 - Each course in its own color
 - A "Due in the next…" list you can set to 1 week, 2 weeks, or a month
 - A time estimate on every assignment (guessed from its title and description; click a card to change it), plus totals per day, per week and for the "Due in the next…" list
-- A **Learning Center** tab with a card for every class, where you can add each class's books by ISBN or by searching (with cover previews, from Open Library or Google Books)
+- A **Learning Center** with two tabs: **Courses** (a cover card for every Canvas course) and **Personal Studies** (your own modules/folders; **+ New module**). Pick each card's color from a color grid (the board uses it too). **Open course** shows that course's page.
+- A **course page** for each course or module: **+ Add book** (search by ISBN, title or author, with covers from Open Library / Google Books), **Upload PDF** (the title is read from the PDF and improved by Gemini; click the pencil to edit it), and **Organize with Gemini**, which sorts the books and PDFs into groups like "Textbooks" or "Lecture slides" (it runs by itself when you add things). PDF files are kept on the device you uploaded them on; their titles and groups sync.
 - A **book dashboard** for each book (click **Open**), with **Book Notes**: pick a chapter number to read detailed notes for every section
 - Check-offs for finished work (tap the circle on a card; saved in your browser)
 
@@ -58,7 +59,10 @@ The site is hosted on [Vercel](https://vercel.com) and connected to this GitHub 
 | `book.html`, `book.js`, `book.css` | The book dashboard: chapters in a sidebar, and notes, key concepts, flashcards and quiz in panels that each scroll on their own |
 | `api/gemini.js` | Runs on Vercel and asks Gemini to write a chapter list or a chapter (streamed) |
 | `notes/` | The book notes: an index plus one Markdown file per chapter |
-| `learn.js` | The Learning Center tab (class cards and book search) |
+| `learn.js` | The Learning Center (course covers, Personal Studies modules) |
+| `course.html`, `course.js` | A course or module page: books, PDFs, Gemini groups |
+| `library.js` | Shared: modules, colors and color grid, PDF storage, small Gemini helper |
+| `books.js` | Book search (ISBN / title / author) and covers |
 | `api/feed.js` | Runs on Vercel and downloads the Canvas feed for the page |
 | `server.py` | Optional: runs the site on your own computer for testing (`python server.py`) |
 
