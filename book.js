@@ -27,9 +27,15 @@
   // ---------- Which book ----------
   const params = new URLSearchParams(location.search);
   const course = params.get("course") || "";
-  const bookId = params.get("book") || "";
+  // A PDF (from a course page) opens here too: book.html?course=<key>&pdf=<id>.
+  const pdfId = params.get("pdf") || "";
+  const pdfMeta = pdfId && typeof Library !== "undefined" ? Library.pdfs(course).find((p) => p.id === pdfId) || null : null;
+  const bookId = pdfId ? `pdf:${pdfId}` : params.get("book") || "";
+  const UNIT = pdfId ? "Part" : "Chapter"; // PDFs are split into parts instead of chapters
 
-  const book = (load("cac.books", {})[course] || []).find((b) => (b.isbn || b.title) === bookId);
+  const book = pdfId
+    ? (pdfMeta ? { title: pdfMeta.title, authors: [], year: "", isbn: "", kind: "pdf" } : null)
+    : (load("cac.books", {})[course] || []).find((b) => (b.isbn || b.title) === bookId);
   if (!book) {
     $("missing").classList.remove("hidden");
     return;
@@ -230,8 +236,15 @@
   });
   $("topTitle").textContent = book.title;
   $("bookTitle").textContent = book.title;
-  $("bookAuthors").textContent = (book.authors || []).join(", ");
-  $("bookMeta").textContent = [book.year, book.isbn && `ISBN ${book.isbn}`].filter(Boolean).join(" · ");
+  $("bookAuthors").textContent = pdfMeta ? ["PDF", pdfMeta.pages && `${pdfMeta.pages} page${pdfMeta.pages === 1 ? "" : "s"}`].filter(Boolean).join(" · ") : (book.authors || []).join(", ");
+  $("bookMeta").textContent = pdfMeta ? pdfMeta.fileName || "" : [book.year, book.isbn && `ISBN ${book.isbn}`].filter(Boolean).join(" · ");
+  if (pdfMeta) {
+    document.title = `${book.title} – Study guide`;
+    $("chaptersLabel").textContent = "Parts";
+    $("regenBtn").querySelector(".long").textContent = "Regenerate part";
+    $("regenBtn").querySelector(".short").textContent = "Redo part";
+    $("regenBtn").title = "Delete what Gemini wrote for this part and write it again";
+  }
   $("stats").classList.remove("hidden");
   $("panels").classList.remove("hidden");
 
@@ -301,7 +314,8 @@
     if (coverCache[coverKey]) return; // keep the last good one
     show(null);
   }
-  loadCover();
+  if (pdfMeta) $("cover").innerHTML = `<div class="pdf-cover-big"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 2h8l5 5v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z"/><path d="M14 2v5h5"/></svg><span>PDF</span></div>`;
+  else loadCover();
 
   // ---------- Panels ----------
   // Two sources of chapter content, shown the same way:
@@ -528,7 +542,7 @@
       ? ` <button class="text-btn" id="originalBtn" type="button">Show the original notes again</button>` : ""}</p>`;
     if (ownNotes) $("originalBtn").onclick = () => {
       const ch = entry.chapters[current];
-      if (!confirm(`Go back to the original notes for Chapter ${ch.number}? Gemini's version of this chapter will be deleted.`)) return;
+      if (!confirm(`Go back to the original notes for ${UNIT} ${ch.number}? Gemini's version of this chapter will be deleted.`)) return;
       delete genBook().content[ch.number];
       saveGen();
       markWritten();
@@ -695,7 +709,7 @@
 
   function assembleNotes(ch, c) {
     const parts = c.outline.sections.map((_, n) => c.sections[n]);
-    return `# Chapter ${ch.number}: ${ch.title}\n\n${c.outline.intro}\n\n${parts.join("\n\n")}`;
+    return `# ${UNIT} ${ch.number}: ${ch.title}\n\n${c.outline.intro}\n\n${parts.join("\n\n")}`;
   }
 
   async function writeNotes(ch, token) {
@@ -707,7 +721,7 @@
     }
     if (!c.outline) {
       if (live()) {
-        $("notesBody").innerHTML = waiting(`Gemini is outlining Chapter ${esc(ch.number)}…`);
+        $("notesBody").innerHTML = waiting(`Gemini is outlining ${UNIT} ${esc(ch.number)}…`);
         $("sectionJump").classList.add("hidden");
       }
       const outlineText = await streamAll({ action: "outline", chapter: ch }, {
@@ -895,7 +909,7 @@
     };
   }
 
-  const chapterMarkdown = (ch, parts) => `# Chapter ${ch.number}: ${ch.title}\n\n${parts.intro}\n\n${parts.notes}`;
+  const chapterMarkdown = (ch, parts) => `# ${UNIT} ${ch.number}: ${ch.title}\n\n${parts.intro}\n\n${parts.notes}`;
 
   function renderNotesKeepScroll(md) {
     const box = $("notesBody");
@@ -908,11 +922,13 @@
     const c = chapterStore(ch);
     $("sectionJump").classList.add("hidden");
     $("notesBody").innerHTML = `<div class="generate-box">
-        <p><strong>Chapter ${esc(ch.number)}: ${esc(ch.title)}</strong></p>
-        <p class="muted">No notes for this chapter yet. Gemini can write detailed notes covering every concept in the chapter, with every key concept, a flashcard for each term and a quiz (usually 1–3 minutes, free).</p>
-        <button class="pill-btn gen-btn" id="genBtn" type="button">Generate this chapter</button>
+        <p><strong>${UNIT} ${esc(ch.number)}: ${esc(ch.title)}</strong></p>
+        <p class="muted">${pdfMeta
+          ? `No notes for this part yet (pages ${esc(ch.from)}–${esc(ch.to)}). Gemini can read it and write detailed notes on every idea in it, with key concepts, flashcards and a quiz (usually under a minute, free).`
+          : "No notes for this chapter yet. Gemini can write detailed notes covering every concept in the chapter, with every key concept, a flashcard for each term and a quiz (usually 1–3 minutes, free)."}</p>
+        <button class="pill-btn gen-btn" id="genBtn" type="button">Generate this ${UNIT.toLowerCase()}</button>
       </div>`;
-    const hint = waitingMsg("Press “Generate this chapter” in the Notes panel.");
+    const hint = waitingMsg(`Press “Generate this ${UNIT.toLowerCase()}” in the Notes panel.`);
     if (!c.study || !c.study.keyConcepts) PANEL.concepts(hint);
     else renderConcepts(c.study.keyConcepts);
     if (!c.study || !c.study.flashcards) PANEL.flashcards(hint);
@@ -929,14 +945,17 @@
     const c = chapterStore(ch);
     const live = showing || (() => token === showToken);
     if (live()) {
-      $("notesBody").innerHTML = waiting(`Gemini is writing Chapter ${esc(ch.number)}…`);
+      $("notesBody").innerHTML = waiting(`Gemini is writing ${UNIT} ${esc(ch.number)}…`);
       $("sectionJump").classList.add("hidden");
       ["concepts", "flashcards", "quiz"].forEach((p) => PANEL[p](waiting("Coming up after the notes…")));
     }
     let lastPaint = 0;
     let conceptsShown = 0;
     try {
-      const text = await streamAll({ action: "chapter", chapter: ch }, {
+      const payload = pdfMeta
+        ? { action: "pdfchapter", chapter: { number: ch.number, title: ch.title }, text: await pdfPartText(ch) }
+        : { action: "chapter", chapter: ch };
+      const text = await streamAll(payload, {
         onText: (t) => {
           if (!live() || Date.now() - lastPaint < 250) return;
           lastPaint = Date.now();
@@ -1048,7 +1067,7 @@
     const c = chapterStore(ch);
     const idx = entry.chapters.indexOf(ch);
     if (bulk.running && bulk.at === idx && !rewrite) {
-      $("notesBody").innerHTML = waiting(`Gemini is writing Chapter ${esc(ch.number)} (Regenerate all)…`);
+      $("notesBody").innerHTML = waiting(`Gemini is writing ${UNIT} ${esc(ch.number)} (Regenerate all)…`);
       $("sectionJump").classList.add("hidden");
       ["concepts", "flashcards", "quiz"].forEach((p) => PANEL[p](waiting("Coming up after the notes…")));
       return;
@@ -1085,7 +1104,7 @@
     drawChat(); // the chat box follows the chapter you're on
     drawMyNotes();
     history.replaceState(null, "", `#chapter-${ch.number}`);
-    $("statChapter").textContent = `Chapter ${ch.number}`;
+    $("statChapter").textContent = `${UNIT} ${ch.number}`;
     $("statChapterTitle").textContent = ch.title;
     $("statScore").textContent = "–";
     try {
@@ -1109,7 +1128,7 @@
       </button>`).join("");
     $("chapterNav").querySelectorAll("button").forEach((b) => (b.onclick = () => showChapter(Number(b.dataset.i))));
     $("chapterSelect").innerHTML = entry.chapters
-      .map((ch, i) => `<option value="${i}">Chapter ${esc(ch.number)}: ${esc(ch.title)}</option>`).join("");
+      .map((ch, i) => `<option value="${i}">${UNIT} ${esc(ch.number)}: ${esc(ch.title)}</option>`).join("");
     $("chapterSelect").onchange = () => showChapter(Number($("chapterSelect").value));
     $("regenBtn").classList.remove("hidden");
     $("regenAllBtn").classList.remove("hidden");
@@ -1121,7 +1140,7 @@
       const what = entry.generated || chapterStore(ch).markdown
         ? "Everything Gemini wrote for this chapter (notes, key concepts, flashcards and quiz) will be deleted and written again."
         : "Gemini will write new notes, key concepts, flashcards and a quiz for it. You can switch back to the original notes afterwards.";
-      if (confirm(`Regenerate Chapter ${ch.number}? ${what}`)) {
+      if (confirm(`Regenerate ${UNIT} ${ch.number}? ${what}`)) {
         showChapter(current, true);
       }
     };
@@ -1194,6 +1213,143 @@
     listChapters();
   }
 
+  // ---------- PDFs: overview, parts, and the text Gemini studies ----------
+  let pageTexts = null;
+  async function pdfPages() {
+    if (pageTexts) return pageTexts;
+    let blob = null;
+    try {
+      blob = await Library.files.get(pdfId);
+    } catch {
+      /* IndexedDB unavailable */
+    }
+    if (!blob) {
+      throw Object.assign(new Error("This PDF's file is on the device you uploaded it from. Open it there, or add the file on this device from its course page, so Gemini can read it."), { noFile: true });
+    }
+    pageTexts = await Library.pdfPageTexts(blob);
+    return pageTexts;
+  }
+  const marked = (pages, from = 1) => pages.map((t, i) => `[Page ${from + i}]\n${t}`).join("\n\n");
+  async function pdfPartText(ch) {
+    const pages = await pdfPages();
+    return marked(pages.slice(ch.from - 1, ch.to), ch.from).slice(0, 90000);
+  }
+
+  function parseOverview(text, pageCount) {
+    const overview = {
+      purpose: lineValue(text, "PURPOSE"),
+      type: lineValue(text, "TYPE"),
+      summary: lineValue(text, "OVERVIEW"),
+      takeaways: linesOf(text, "TAKEAWAY"),
+    };
+    let parts = linesOf(text, "PART").map((l) => {
+      const m = l.match(/^(\d+)\s*(?:[-–—]|to)\s*(\d+)\s*\|\s*(.+)$/i) || l.match(/^(\d+)()\s*\|\s*(.+)$/);
+      if (!m) return null;
+      const from = Number(m[1]), to = Number(m[2] || m[1]);
+      return { from: Math.min(from, to), to: Math.max(from, to), title: m[3].replace(/\*+/g, "").trim() };
+    }).filter(Boolean).sort((a, b) => a.from - b.from);
+    // Cover every page once, in order, with no gaps.
+    const out = [];
+    for (const p of parts) {
+      const from = out.length ? out[out.length - 1].to + 1 : 1;
+      const to = Math.min(Math.max(p.to, from), pageCount);
+      if (from > pageCount) break;
+      out.push({ ...p, from, to });
+    }
+    if (out.length) out[out.length - 1].to = pageCount;
+    parts = out.length ? out : [{ from: 1, to: pageCount, title: "Whole document" }];
+    return { overview, parts: parts.map((p, i) => ({ number: String(i + 1), title: p.title, from: p.from, to: p.to })) };
+  }
+
+  function renderOverview(ov) {
+    if (!ov) return;
+    const g = genBook();
+    $("overview").classList.remove("hidden");
+    $("overviewBody").innerHTML = `
+      ${ov.type ? `<p class="ov-type">${esc(ov.type)}</p>` : ""}
+      ${ov.purpose ? `<p class="ov-purpose">${inline(ov.purpose)}</p>` : ""}
+      ${ov.summary ? `<p class="ov-summary">${inline(ov.summary)}</p>` : ""}
+      <div class="ov-cols">
+        ${ov.takeaways && ov.takeaways.length ? `<div><h4>Key takeaways</h4><ol class="ov-list">${ov.takeaways.map((t) => `<li>${inline(t)}</li>`).join("")}</ol></div>` : ""}
+        ${(g.chapters || []).length > 1 ? `<div><h4>Parts</h4><ol class="ov-parts">${g.chapters.map((p, i) => `<li><button type="button" data-i="${i}"><span>${esc(p.title)}</span><span class="ov-pages">pages ${esc(p.from)}–${esc(p.to)}</span></button></li>`).join("")}</ol></div>` : ""}
+      </div>`;
+    $("overviewBody").querySelectorAll(".ov-parts button").forEach((b) => {
+      b.onclick = () => {
+        showChapter(Number(b.dataset.i));
+        $("panels").scrollIntoView({ behavior: "smooth", block: "start" });
+      };
+    });
+  }
+
+  async function writeOverview() {
+    const pages = await pdfPages();
+    if (!pages.join("").trim()) throw new Error("This PDF has no readable text (it may be scanned pictures of pages), so Gemini can't study it.");
+    const text = await streamAll({ action: "pdfoverview", text: marked(pages).slice(0, 150000), pages: pages.length }, {
+      onWait: (msg) => { $("overviewBody").innerHTML = waiting(esc(msg)); },
+    });
+    const data = parseOverview(text, pages.length);
+    if (!data.overview.purpose && !data.overview.summary) throw new Error("Gemini's overview came back empty. Try again.");
+    return data;
+  }
+
+  async function startPdf() {
+    const g = genBook();
+    $("viewPdfBtn").onclick = async () => {
+      const win = window.open("", "_blank");
+      try {
+        const blob = await Library.files.get(pdfId);
+        if (!blob) throw new Error();
+        win.location.href = URL.createObjectURL(blob);
+      } catch {
+        if (win) win.close();
+        alert("This PDF's file is on the device you uploaded it from.");
+      }
+    };
+    $("overviewRedo").onclick = async () => {
+      if (!confirm("Write the overview again?")) return;
+      $("overviewBody").innerHTML = waiting("Gemini is reading the PDF again…");
+      try {
+        const data = await writeOverview();
+        g.overview = data.overview;
+        saveGen();
+        renderOverview(g.overview);
+      } catch (err) {
+        $("overviewBody").innerHTML = errorHtml(err);
+      }
+    };
+    if (!g.overview || !g.chapters || !g.chapters.length) {
+      document.querySelectorAll(".p-concepts, .p-cards, .p-quiz").forEach((p) => p.classList.add("hidden"));
+      $("panels").classList.add("single");
+      $("chaptersLabel").classList.add("hidden");
+      $("chapterSelect").parentElement.classList.add("hidden");
+      $("sectionJump").classList.add("hidden");
+      $("overview").classList.remove("hidden");
+      $("overviewBody").innerHTML = waiting("Gemini is reading this PDF and writing its overview…");
+      $("notesBody").innerHTML = waitingMsg("The notes for each part come next.");
+      try {
+        const data = await writeOverview();
+        Object.assign(g, { overview: data.overview, chapters: data.parts, edition: book.title });
+        saveGen();
+      } catch (err) {
+        $("overviewBody").innerHTML = errorHtml(err) + `<p><button class="pill-btn" id="retryBtn" type="button">Try again</button></p>`;
+        $("retryBtn").onclick = () => startPdf();
+        $("notesBody").innerHTML = "";
+        return;
+      }
+      document.querySelectorAll(".p-concepts, .p-cards, .p-quiz").forEach((p) => p.classList.remove("hidden"));
+      $("panels").classList.remove("single");
+    }
+    renderOverview(g.overview);
+    entry = {
+      id: `gen:${genId}`,
+      edition: book.title,
+      generated: true,
+      source: "Written automatically by Google's Gemini AI from the text of this PDF. Check anything important against the PDF itself.",
+      chapters: g.chapters,
+    };
+    listChapters();
+  }
+
   async function start() {
     let index = { books: [] };
     try {
@@ -1202,6 +1358,7 @@
     } catch {
       /* no built-in notes reachable; Gemini can still write them */
     }
+    if (pdfMeta) return startPdf();
     const builtIn = findNotes(index);
     if (builtIn) {
       entry = builtIn;
@@ -1250,7 +1407,7 @@
   function videoTopics(sections) {
     const ch = current !== null && entry ? entry.chapters[current] : null;
     const topics = [];
-    if (ch) topics.push({ label: `Chapter ${ch.number} overview: ${cleanTopic(ch.title)}`, query: `${cleanTopic(ch.title)} ${shortBook} explained` });
+    if (ch) topics.push({ label: `${UNIT} ${ch.number} overview: ${cleanTopic(ch.title)}`, query: `${cleanTopic(ch.title)} ${shortBook} explained` });
     for (const s of sections || []) {
       const title = cleanTopic(s.title);
       if (!title || /^(key terms|summary|(quick |chapter )?review|recap|exercises|problems|questions|references|further reading)\b/i.test(title)) continue;
@@ -1261,7 +1418,7 @@
   }
 
   function drawVideos(ch, topics) {
-    $("videosFor").textContent = ch ? `Suggested for Chapter ${ch.number}` : "";
+    $("videosFor").textContent = ch ? `Suggested for ${UNIT} ${ch.number}` : "";
     $("videosBody").innerHTML = `<div class="video-grid">${topics.map((t) => {
       const found = (videoCache[t.query] || {}).videos;
       if (found && found.length) {
@@ -1333,9 +1490,9 @@
     const msgs = chatFor();
     const ch = chatChapter();
     $("chatContext").textContent = ch
-      ? `Asking about ${book.title}, Chapter ${ch.number}${ch.title ? `: ${ch.title}` : ""}`
+      ? `Asking about ${book.title}, ${UNIT} ${ch.number}${ch.title ? `: ${ch.title}` : ""}`
       : `Asking about ${book.title}`;
-    $("chatInput").placeholder = ch ? `Ask Gemini about Chapter ${ch.number}…` : "Ask Gemini about this book…";
+    $("chatInput").placeholder = ch ? `Ask Gemini about ${UNIT} ${ch.number}…` : "Ask Gemini about this book…";
     $("chatClear").classList.toggle("hidden", !msgs.length);
     log.classList.toggle("hidden", !msgs.length);
     log.innerHTML = msgs.map((m, i) => m.role === "me"
@@ -1470,7 +1627,7 @@ ${m.text}`, "Summarize that", { kind: "summary", about: m.about || "" });
       <article class="mynote kind-${esc(n.kind)}">
         <div class="mynote-meta">
           <span class="mynote-tag">${esc(NOTE_KIND[n.kind] || "Note")}</span>
-          ${myNotesScope() === "all" && n.chapter ? `<span>Chapter ${esc(n.chapter)}</span>` : ""}
+          ${myNotesScope() === "all" && n.chapter ? `<span>${UNIT} ${esc(n.chapter)}</span>` : ""}
           <span>${when(n.at)}</span>
           <button class="mynote-del" type="button" data-id="${esc(id)}" aria-label="Delete this note" title="Delete">&times;</button>
         </div>

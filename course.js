@@ -145,6 +145,8 @@
   const EDIT_ICON = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M14 6l4 4"/></svg>`;
   const fmtSize = (n) => (n > 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1e3))} KB`);
   const here = new Set(); // PDFs whose file is on this device
+  // A PDF's study page: overview, notes, concepts, flashcards, quiz (book.html in PDF mode).
+  const studyHref = (p) => `book.html?${new URLSearchParams({ course: key, pdf: p.id, c: Library.colorFor(key) })}`;
 
   function itemHtml(it) {
     if (it.type === "book") {
@@ -171,15 +173,16 @@
       <div class="item-info">
         <span class="item-kind">PDF${p.analyzing ? " · reading…" : ""}</span>
         <div class="item-title-row">
-          <button class="item-title as-btn" type="button" data-act="open" ${onDevice ? "" : "disabled"}>${esc(p.title)}</button>
+          <a class="item-title" href="${studyHref(p)}">${esc(p.title)}</a>
           <button class="icon-btn" type="button" data-act="rename" aria-label="Edit title" title="Edit title">${EDIT_ICON}</button>
         </div>
         <span class="item-meta">${esc([p.pages && `${p.pages} page${p.pages === 1 ? "" : "s"}`, p.size && fmtSize(p.size), p.fileName].filter(Boolean).join(" · "))}</span>
         ${onDevice ? "" : `<span class="item-meta warn">The file is on the device you uploaded it from.</span>`}
       </div>
       <div class="item-actions">
+        <a class="btn btn-small" href="${studyHref(p)}">Open</a>
         ${onDevice
-          ? `<button class="btn btn-small" type="button" data-act="open">Open</button>`
+          ? `<button class="btn btn-small btn-ghost" type="button" data-act="open">View PDF</button>`
           : `<label class="btn btn-small btn-ghost file-btn">Add file here<input type="file" accept="application/pdf,.pdf" data-act="attach" hidden></label>`}
         <button class="btn btn-small btn-ghost" type="button" data-act="remove">Remove</button>
       </div>
@@ -333,22 +336,7 @@
   };
 
   // ---------- PDFs: upload, read the title, let Gemini improve it ----------
-  let pdfjs = null;
-  function loadPdfJs() {
-    return (pdfjs ||= new Promise((resolve, reject) => {
-      const s = document.createElement("script");
-      s.src = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js";
-      s.onload = () => {
-        window.pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
-        resolve(window.pdfjsLib);
-      };
-      s.onerror = () => {
-        pdfjs = null;
-        reject(new Error("Couldn't load the PDF reader."));
-      };
-      document.head.appendChild(s);
-    }));
-  }
+  const loadPdfJs = Library.loadPdfJs;
   const nameTitle = (fileName) => String(fileName || "PDF").replace(/\.pdf$/i, "").replace(/[_]+/g, " ").replace(/\s+/g, " ").trim() || "PDF";
   const goodMetaTitle = (t) => t && t.length > 3 && t.length < 150 && !/^(untitled|microsoft|powerpoint|slide ?\d|document\d*)\b/i.test(t) && !/\.(pdf|docx?|pptx?)$/i.test(t);
 

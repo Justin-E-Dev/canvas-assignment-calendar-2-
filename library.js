@@ -208,6 +208,38 @@ const Library = (() => {
     };
   })();
 
+  // ---------- Reading a PDF's text (pdf.js, loaded only when needed) ----------
+  let pdfjs = null;
+  function loadPdfJs() {
+    return (pdfjs ||= new Promise((resolve, reject) => {
+      if (window.pdfjsLib) return resolve(window.pdfjsLib);
+      const s = document.createElement("script");
+      s.src = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js";
+      s.onload = () => {
+        window.pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+        resolve(window.pdfjsLib);
+      };
+      s.onerror = () => {
+        pdfjs = null;
+        reject(new Error("Couldn't load the PDF reader. Check your connection."));
+      };
+      document.head.appendChild(s);
+    }));
+  }
+  // The text of every page, in order.
+  async function pdfPageTexts(blob) {
+    const lib = await loadPdfJs();
+    const doc = await lib.getDocument({ data: new Uint8Array(await blob.arrayBuffer()) }).promise;
+    const pages = [];
+    for (let n = 1; n <= doc.numPages; n++) {
+      const content = await (await doc.getPage(n)).getTextContent();
+      let line = "";
+      for (const it of content.items) line += (it.str || "") + (it.hasEOL ? "\n" : " ");
+      pages.push(line.replace(/[ \t]+/g, " ").replace(/\n\s*\n+/g, "\n").trim());
+    }
+    return pages;
+  }
+
   // ---------- Gemini organization ----------
   const organized = (key) => (load("cac.organize", {}) || {})[key] || null;
   function setOrganized(key, value) {
@@ -273,7 +305,7 @@ const Library = (() => {
     PALETTE, hashColor, shade, textOn, pickColor,
     parseCourse, courseColors, setCourseColor,
     modules, addModule, updateModule, deleteModule, moduleFor, nameFor, colorFor,
-    pdfs, addPdf, updatePdf, deletePdf, files,
+    pdfs, addPdf, updatePdf, deletePdf, files, loadPdfJs, pdfPageTexts,
     organized, setOrganized, gemini,
   };
 })();

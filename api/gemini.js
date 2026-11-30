@@ -70,6 +70,39 @@ GROUP: group name
 ITEM: short id`;
 }
 
+// PDF study pages: everything is based on the PDF's own text, sent along with the request.
+const PDF_SYSTEM = `You write study material for a college student from a document they uploaded (lecture slides, a reading, an article, an assignment...).
+Base everything on the document's text that you're given. You may add a little background where it helps understanding, but never contradict the document.
+Write in clear, plain language, in your own words.
+Follow the requested output format exactly and output nothing else.`;
+
+function pdfOverviewPrompt(book, text, pages) {
+  return `${describe(book)}
+This is a PDF with ${pages || "several"} pages. Here is its full text; page breaks are marked [Page N]:
+<<<
+${text}
+>>>
+
+Explain what this document is about, so a student understands its overall point before studying the details.
+Output exactly these lines and nothing else:
+PURPOSE: 1-2 sentences: the main point or message this document is trying to get across, and why it matters
+TYPE: what kind of document it is, in a few words (e.g. Lecture slides, Research article, Assignment, Textbook reading, Study guide)
+OVERVIEW: one paragraph (4-6 sentences, on a single line) explaining what it covers, in what order, and how the ideas connect
+TAKEAWAY: one key takeaway (4-7 TAKEAWAY lines, most important first)
+PART: first page-last page | short title of that part
+(1-8 PART lines that split the document by topic, in order, covering every page with no gaps or overlaps. Use a single PART for a short document about one topic.)`;
+}
+
+function pdfChapterPrompt(book, chapter, text) {
+  return `Here is the text of part ${chapter.number} ("${chapter.title}") of a PDF the student is studying; page breaks are marked [Page N]:
+<<<
+${text}
+>>>
+In the instructions below, "the chapter" means this part of the PDF and "sections" means the main topics in it, in the order they appear. Cover everything in this text. Ignore any minimum length below: match the length to how much material this part has.
+
+${prompt("chapter", book, chapter)}`;
+}
+
 // ---------- Input checks ----------
 const clip = (v, n) => String(v ?? "").trim().slice(0, n);
 
@@ -477,7 +510,7 @@ module.exports = async function handler(req, res) {
 
   const body = req.body || {};
   const action = body.action;
-  if (!["chapters", "chapter", "outline", "concepts", "flashcards", "quiz", "section", "ask", "pdftitle", "organize"].includes(action)) {
+  if (!["chapters", "chapter", "outline", "concepts", "flashcards", "quiz", "section", "ask", "pdftitle", "organize", "pdfoverview", "pdfchapter"].includes(action)) {
     return res.status(400).json({ error: "Unknown action." });
   }
   if (action === "pdftitle" || action === "organize") {
@@ -502,6 +535,25 @@ module.exports = async function handler(req, res) {
   }
   const book = readBook(body.book);
   if (!book) return res.status(400).json({ error: "Missing book details." });
+  if (action === "pdfoverview" || action === "pdfchapter") {
+    const docText = clip(body.text, action === "pdfoverview" ? 150000 : 90000);
+    if (!docText) return res.status(400).json({ error: "This PDF has no readable text." });
+    let text;
+    if (action === "pdfoverview") text = pdfOverviewPrompt(book, docText, Number(body.pages) || 0);
+    else {
+      const chapter = { number: clip(body.chapter && body.chapter.number, 20) || "1", title: clip(body.chapter && body.chapter.title, 200) };
+      text = pdfChapterPrompt(book, chapter, docText);
+    }
+    const soFar = clip(body.soFar, 24000);
+    const avoid = (Array.isArray(body.avoid) ? body.avoid : []).slice(0, 10).map((m) => clip(m, 80));
+    try {
+      return await streamRound(res, text + (soFar ? continuation(soFar) : ""), clip(body.prefer, 80), avoid, PDF_SYSTEM);
+    } catch (err) {
+      console.error("gemini", action, err);
+      if (!res.headersSent) return res.status(502).json({ error: "Gemini had a problem.", retryAfter: 5 });
+      return res.end();
+    }
+  }
   if (action === "ask") {
     const question = clip(body.question, 2000);
     if (!question) return res.status(400).json({ error: "Type a question first." });
