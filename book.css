@@ -768,12 +768,12 @@ mark.hit.current { background: #f6c453; box-shadow: 0 0 0 2px #f6c453; }
 .ov-list li { margin-bottom: 6px; }
 .ov-parts { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; counter-reset: part; }
 .ov-parts li { counter-increment: part; }
-.ov-parts button {
+.ov-parts button[data-i] {
   width: 100%; display: flex; align-items: center; gap: 10px; text-align: left; cursor: pointer;
   border: 1px solid var(--line); background: var(--card); color: var(--text); font: inherit; font-size: 0.9rem;
   padding: 8px 12px; border-radius: 10px;
 }
-.ov-parts button::before { content: counter(part); flex: none; width: 22px; height: 22px; border-radius: 6px; display: grid; place-items: center; background: var(--navy-soft); color: var(--navy); font-size: 0.75rem; font-weight: 700; }
+.ov-parts button[data-i]::before { content: counter(part); flex: none; width: 22px; height: 22px; border-radius: 6px; display: grid; place-items: center; background: var(--navy-soft); color: var(--navy); font-size: 0.75rem; font-weight: 700; }
 .ov-parts button:hover { border-color: var(--navy); }
 .ov-parts button span:first-of-type { flex: 1; min-width: 0; }
 .ov-pages { flex: none; font-size: 0.75rem; color: var(--muted); }
@@ -782,3 +782,21 @@ mark.hit.current { background: #f6c453; box-shadow: 0 0 0 2px #f6c453; }
   background: linear-gradient(160deg, #e5484d, #b4232a); color: #fff; font-size: 0.75rem; font-weight: 800; letter-spacing: 0.08em;
 }
 .pdf-cover-big svg { width: 30px; height: 30px; }
+
+/* ---------- Video study page ---------- */
+.video-cover-big { position: relative; width: 100%; height: 100%; background: #111; }
+.video-cover-big img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.video-cover-play {
+  position: absolute; left: 50%; top: 50%; width: 34px; height: 24px; transform: translate(-50%, -50%);
+  border-radius: 7px; background: #ff0033;
+}
+.video-cover-play::after { content: ""; position: absolute; left: 13px; top: 7px; border-left: 10px solid #fff; border-top: 5px solid transparent; border-bottom: 5px solid transparent; }
+.ov-player { width: 100%; max-width: 560px; aspect-ratio: 16 / 9; margin: 0 0 18px; border-radius: 12px; overflow: hidden; background: #000; }
+.ov-player iframe { width: 100%; height: 100%; border: 0; display: block; }
+.ov-parts li.with-play { display: flex; gap: 6px; }
+.ov-parts li.with-play > button:first-child { flex: 1; min-width: 0; }
+.ov-play {
+  flex: none; width: 38px; border-radius: 10px; border: 1px solid var(--line); background: var(--card);
+  color: #ff0033; font-size: 0.8rem; cursor: pointer;
+}
+.ov-play:hover { border-color: #ff0033; }

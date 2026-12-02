@@ -28,14 +28,21 @@
   const params = new URLSearchParams(location.search);
   const course = params.get("course") || "";
   // A PDF (from a course page) opens here too: book.html?course=<key>&pdf=<id>.
+  // ...and so does a YouTube video: book.html?course=<key>&video=<id>.
   const pdfId = params.get("pdf") || "";
-  const pdfMeta = pdfId && typeof Library !== "undefined" ? Library.pdfs(course).find((p) => p.id === pdfId) || null : null;
-  const bookId = pdfId ? `pdf:${pdfId}` : params.get("book") || "";
-  const UNIT = pdfId ? "Part" : "Chapter"; // PDFs are split into parts instead of chapters
+  const vidId = pdfId ? "" : params.get("video") || "";
+  const hasLib = typeof Library !== "undefined";
+  const pdfMeta = pdfId && hasLib ? Library.pdfs(course).find((p) => p.id === pdfId) || null : null;
+  const vidMeta = vidId && hasLib ? Library.videos(course).find((v) => v.id === vidId) || null : null;
+  const docMeta = pdfMeta || vidMeta; // a PDF or video instead of a book
+  const bookId = pdfId ? `pdf:${pdfId}` : vidId ? `yt:${vidId}` : params.get("book") || "";
+  const UNIT = pdfId || vidId ? "Part" : "Chapter"; // PDFs and videos are split into parts instead of chapters
 
   const book = pdfId
     ? (pdfMeta ? { title: pdfMeta.title, authors: [], year: "", isbn: "", kind: "pdf" } : null)
-    : (load("cac.books", {})[course] || []).find((b) => (b.isbn || b.title) === bookId);
+    : vidId
+      ? (vidMeta ? { title: vidMeta.title, authors: vidMeta.channel ? [vidMeta.channel] : [], year: "", isbn: "", kind: "video" } : null)
+      : (load("cac.books", {})[course] || []).find((b) => (b.isbn || b.title) === bookId);
   if (!book) {
     $("missing").classList.remove("hidden");
     return;
@@ -236,9 +243,11 @@
   });
   $("topTitle").textContent = book.title;
   $("bookTitle").textContent = book.title;
-  $("bookAuthors").textContent = pdfMeta ? ["PDF", pdfMeta.pages && `${pdfMeta.pages} page${pdfMeta.pages === 1 ? "" : "s"}`].filter(Boolean).join(" · ") : (book.authors || []).join(", ");
-  $("bookMeta").textContent = pdfMeta ? pdfMeta.fileName || "" : [book.year, book.isbn && `ISBN ${book.isbn}`].filter(Boolean).join(" · ");
-  if (pdfMeta) {
+  $("bookAuthors").textContent = pdfMeta ? ["PDF", pdfMeta.pages && `${pdfMeta.pages} page${pdfMeta.pages === 1 ? "" : "s"}`].filter(Boolean).join(" · ")
+    : vidMeta ? ["YouTube", vidMeta.channel].filter(Boolean).join(" · ") : (book.authors || []).join(", ");
+  $("bookMeta").textContent = pdfMeta ? pdfMeta.fileName || ""
+    : vidMeta ? (vidMeta.duration ? `Video · ${Library.clock(vidMeta.duration)}` : "Video") : [book.year, book.isbn && `ISBN ${book.isbn}`].filter(Boolean).join(" · ");
+  if (docMeta) {
     document.title = `${book.title} – Study guide`;
     $("chaptersLabel").textContent = "Parts";
     $("regenBtn").querySelector(".long").textContent = "Regenerate part";
@@ -314,7 +323,8 @@
     if (coverCache[coverKey]) return; // keep the last good one
     show(null);
   }
-  if (pdfMeta) $("cover").innerHTML = `<div class="pdf-cover-big"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 2h8l5 5v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z"/><path d="M14 2v5h5"/></svg><span>PDF</span></div>`;
+  if (vidMeta) $("cover").innerHTML = `<div class="video-cover-big">${vidMeta.thumb ? `<img src="${esc(vidMeta.thumb)}" alt="">` : ""}<span class="video-cover-play"></span></div>`;
+  else if (pdfMeta) $("cover").innerHTML = `<div class="pdf-cover-big"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 2h8l5 5v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z"/><path d="M14 2v5h5"/></svg><span>PDF</span></div>`;
   else loadCover();
 
   // ---------- Panels ----------
@@ -925,6 +935,8 @@
         <p><strong>${UNIT} ${esc(ch.number)}: ${esc(ch.title)}</strong></p>
         <p class="muted">${pdfMeta
           ? `No notes for this part yet (pages ${esc(ch.from)}–${esc(ch.to)}). Gemini can read it and write detailed notes on every idea in it, with key concepts, flashcards and a quiz (usually under a minute, free).`
+          : vidMeta
+          ? `No notes for this part yet${ch.end ? ` (${esc(Library.clock(ch.start))}–${esc(Library.clock(ch.end))})` : ""}. Gemini can watch it and write detailed notes on everything in it, with key concepts, flashcards and a quiz (usually under a minute, free).`
           : "No notes for this chapter yet. Gemini can write detailed notes covering every concept in the chapter, with every key concept, a flashcard for each term and a quiz (usually 1–3 minutes, free)."}</p>
         <button class="pill-btn gen-btn" id="genBtn" type="button">Generate this ${UNIT.toLowerCase()}</button>
       </div>`;
@@ -954,7 +966,9 @@
     try {
       const payload = pdfMeta
         ? { action: "pdfchapter", chapter: { number: ch.number, title: ch.title }, text: await pdfPartText(ch) }
-        : { action: "chapter", chapter: ch };
+        : vidMeta
+          ? { action: "videochapter", chapter: { number: ch.number, title: ch.title }, videoId: vidMeta.videoId, start: ch.start, end: ch.end }
+          : { action: "chapter", chapter: ch };
       const text = await streamAll(payload, {
         onText: (t) => {
           if (!live() || Date.now() - lastPaint < 250) return;
@@ -1265,15 +1279,26 @@
     if (!ov) return;
     const g = genBook();
     $("overview").classList.remove("hidden");
+    const range = (p) => (vidMeta
+      ? (p.end ? `${Library.clock(p.start)}–${Library.clock(p.end)}` : `from ${Library.clock(p.start)}`)
+      : `pages ${p.from}–${p.to}`);
     $("overviewBody").innerHTML = `
+      ${vidMeta ? `<div class="ov-player"><iframe id="ovPlayer" src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(vidMeta.videoId)}?rel=0" title="${esc(book.title)}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe></div>` : ""}
       ${ov.type ? `<p class="ov-type">${esc(ov.type)}</p>` : ""}
       ${ov.purpose ? `<p class="ov-purpose">${inline(ov.purpose)}</p>` : ""}
       ${ov.summary ? `<p class="ov-summary">${inline(ov.summary)}</p>` : ""}
       <div class="ov-cols">
         ${ov.takeaways && ov.takeaways.length ? `<div><h4>Key takeaways</h4><ol class="ov-list">${ov.takeaways.map((t) => `<li>${inline(t)}</li>`).join("")}</ol></div>` : ""}
-        ${(g.chapters || []).length > 1 ? `<div><h4>Parts</h4><ol class="ov-parts">${g.chapters.map((p, i) => `<li><button type="button" data-i="${i}"><span>${esc(p.title)}</span><span class="ov-pages">pages ${esc(p.from)}–${esc(p.to)}</span></button></li>`).join("")}</ol></div>` : ""}
+        ${(g.chapters || []).length > 1 ? `<div><h4>Parts</h4><ol class="ov-parts">${g.chapters.map((p, i) => `<li class="${vidMeta ? "with-play" : ""}"><button type="button" data-i="${i}"><span>${esc(p.title)}</span><span class="ov-pages">${esc(range(p))}</span></button>${vidMeta ? `<button type="button" class="ov-play" data-t="${Math.floor(p.start || 0)}" aria-label="Play from ${esc(Library.clock(p.start))}" title="Play from ${esc(Library.clock(p.start))}">▶</button>` : ""}</li>`).join("")}</ol></div>` : ""}
       </div>`;
-    $("overviewBody").querySelectorAll(".ov-parts button").forEach((b) => {
+    // ▶ next to a part: play the video from where that part starts.
+    $("overviewBody").querySelectorAll(".ov-play").forEach((b) => {
+      b.onclick = () => {
+        $("ovPlayer").src = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(vidMeta.videoId)}?rel=0&autoplay=1&start=${b.dataset.t}`;
+        $("ovPlayer").scrollIntoView({ behavior: "smooth", block: "center" });
+      };
+    });
+    $("overviewBody").querySelectorAll(".ov-parts button[data-i]").forEach((b) => {
       b.onclick = () => {
         showChapter(Number(b.dataset.i));
         $("panels").scrollIntoView({ behavior: "smooth", block: "start" });
@@ -1281,7 +1306,41 @@
     });
   }
 
+  // Video: timestamps instead of pages ("PART: 3:20-8:45 | Title").
+  function parseVideoOverview(text) {
+    const overview = {
+      purpose: lineValue(text, "PURPOSE"),
+      type: lineValue(text, "TYPE"),
+      summary: lineValue(text, "OVERVIEW"),
+      takeaways: linesOf(text, "TAKEAWAY"),
+    };
+    const duration = Library.seconds(lineValue(text, "DURATION").replace(/[^\d:]/g, "")) || null;
+    const parts = linesOf(text, "PART").map((l) => {
+      const m = l.match(/^\(?([\d:]+)\s*(?:[-–—]|to)\s*([\d:]+)\)?\s*\|\s*(.+)$/i);
+      if (!m) return null;
+      const start = Library.seconds(m[1]), end = Library.seconds(m[2]);
+      return start == null ? null : { start, end, title: m[3].replace(/\*+/g, "").trim() };
+    }).filter(Boolean).sort((a, b) => a.start - b.start);
+    // One after another from 0:00 to the end, no gaps.
+    const out = parts.map((p, i) => ({
+      title: p.title,
+      start: i === 0 ? 0 : p.start,
+      end: i < parts.length - 1 ? parts[i + 1].start : duration || p.end || null,
+    })).filter((p) => p.end == null || p.end > p.start);
+    const list = out.length ? out : [{ title: "Whole video", start: 0, end: duration }];
+    return { overview, duration, parts: list.map((p, i) => ({ number: String(i + 1), ...p })) };
+  }
+
   async function writeOverview() {
+    if (vidMeta) {
+      const text = await streamAll({ action: "videooverview", videoId: vidMeta.videoId }, {
+        onWait: (msg) => { $("overviewBody").innerHTML = waiting(esc(msg)); },
+      });
+      const data = parseVideoOverview(text);
+      if (!data.overview.purpose && !data.overview.summary) throw new Error("Gemini's overview came back empty. Try again.");
+      if (data.duration) Library.updateVideo(vidMeta.id, { duration: data.duration });
+      return data;
+    }
     const pages = await pdfPages();
     if (!pages.join("").trim()) throw new Error("This PDF has no readable text (it may be scanned pictures of pages), so Gemini can't study it.");
     const text = await streamAll({ action: "pdfoverview", text: marked(pages).slice(0, 150000), pages: pages.length }, {
@@ -1294,7 +1353,10 @@
 
   async function startPdf() {
     const g = genBook();
-    $("viewPdfBtn").onclick = async () => {
+    if (vidMeta) {
+      $("viewPdfBtn").textContent = "Watch on YouTube";
+      $("viewPdfBtn").onclick = () => window.open(Library.watchUrl(vidMeta.videoId), "_blank", "noopener");
+    } else $("viewPdfBtn").onclick = async () => {
       const win = window.open("", "_blank");
       try {
         const blob = await Library.files.get(pdfId);
@@ -1307,7 +1369,7 @@
     };
     $("overviewRedo").onclick = async () => {
       if (!confirm("Write the overview again?")) return;
-      $("overviewBody").innerHTML = waiting("Gemini is reading the PDF again…");
+      $("overviewBody").innerHTML = waiting(vidMeta ? "Gemini is watching the video again…" : "Gemini is reading the PDF again…");
       try {
         const data = await writeOverview();
         g.overview = data.overview;
@@ -1324,7 +1386,9 @@
       $("chapterSelect").parentElement.classList.add("hidden");
       $("sectionJump").classList.add("hidden");
       $("overview").classList.remove("hidden");
-      $("overviewBody").innerHTML = waiting("Gemini is reading this PDF and writing its overview…");
+      $("overviewBody").innerHTML = waiting(vidMeta
+        ? "Gemini is watching this video and writing its overview… (longer videos take a minute or two)"
+        : "Gemini is reading this PDF and writing its overview…");
       $("notesBody").innerHTML = waitingMsg("The notes for each part come next.");
       try {
         const data = await writeOverview();
@@ -1344,7 +1408,9 @@
       id: `gen:${genId}`,
       edition: book.title,
       generated: true,
-      source: "Written automatically by Google's Gemini AI from the text of this PDF. Check anything important against the PDF itself.",
+      source: vidMeta
+        ? "Written automatically by Google's Gemini AI from watching this video. Check anything important against the video itself."
+        : "Written automatically by Google's Gemini AI from the text of this PDF. Check anything important against the PDF itself.",
       chapters: g.chapters,
     };
     listChapters();
@@ -1358,7 +1424,7 @@
     } catch {
       /* no built-in notes reachable; Gemini can still write them */
     }
-    if (pdfMeta) return startPdf();
+    if (docMeta) return startPdf();
     const builtIn = findNotes(index);
     if (builtIn) {
       entry = builtIn;

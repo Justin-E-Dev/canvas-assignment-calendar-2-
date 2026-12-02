@@ -8,9 +8,9 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=20261130b">
+  <link rel="stylesheet" href="style.css?v=20261202b">
   <script src="theme.js"></script>
-  <script src="sync.js?v=20261130b"></script>
+  <script src="sync.js?v=20261202b"></script>
 </head>
 <body>
   <div class="backdrop" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
@@ -76,8 +76,18 @@
           Upload PDF
           <input id="pdfInput" type="file" accept="application/pdf,.pdf" multiple hidden>
         </label>
+        <button id="addVideoBtn" class="btn btn-ghost" type="button">+ Add video</button>
         <button id="organizeBtn" class="btn btn-ghost" type="button">Organize with Gemini</button>
         <p id="courseStatus" class="course-status" aria-live="polite"></p>
+      </section>
+
+      <!-- Paste a YouTube link -->
+      <section id="videoAdd" class="glass book-search hidden">
+        <form id="videoForm" class="book-form">
+          <input id="videoUrl" type="text" inputmode="url" autocomplete="off" placeholder="Paste a YouTube link, e.g. https://www.youtube.com/watch?v=…" aria-label="YouTube video link">
+          <button class="btn" type="submit">Add video</button>
+        </form>
+        <p id="videoMsg" class="results-msg"></p>
       </section>
 
       <!-- Book search (moved here from the Learning Center) -->
@@ -95,8 +105,8 @@
     </div>
   </div>
 
-  <script src="library.js?v=20261130b"></script>
-  <script src="books.js?v=20261130b"></script>
-  <script src="course.js?v=20261130b"></script>
+  <script src="library.js?v=20261202b"></script>
+  <script src="books.js?v=20261202b"></script>
+  <script src="course.js?v=20261202b"></script>
 </body>
 </html>

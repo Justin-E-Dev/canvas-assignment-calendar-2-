@@ -12,6 +12,7 @@
     "cac.myNotes": "myNotes",
     "cac.modules": "modules",
     "cac.pdfs": "pdfs",
+    "cac.ytItems": "ytItems",
     "cac.courseColors": "courseColors",
     "cac.organize": "organize",
   };
@@ -21,7 +22,7 @@
   // My Notes are combined note by note too: { "<note id>": { ..., at } }, newest edit wins;
   // a deleted note stays as { deleted: true, at } so the deletion reaches other devices.
   // Personal Studies modules and PDF details work the same way.
-  const BY_ID = ["myNotes", "modules", "pdfs"];
+  const BY_ID = ["myNotes", "modules", "pdfs", "ytItems"];
   const MERGED = [...BOOK_FIELDS, ...BY_ID];
   const keyOf = (f) => Object.keys(WHOLE).find((k) => WHOLE[k] === f);
   function mergeNotes(a, b) {

@@ -17,6 +17,8 @@ const LearningCenter = (() => {
     const parts = [];
     if (books) parts.push(`${books} book${books === 1 ? "" : "s"}`);
     if (pdfs) parts.push(`${pdfs} PDF${pdfs === 1 ? "" : "s"}`);
+    const vids = Library.videos(key).length;
+    if (vids) parts.push(`${vids} video${vids === 1 ? "" : "s"}`);
     return parts.join(" · ") || "Nothing added yet";
   }
 
@@ -41,7 +43,7 @@ const LearningCenter = (() => {
     // Canvas courses, plus any class that has books or PDFs but nothing in the feed right now.
     const books = Library.load("cac.books", {}) || {};
     const moduleKeys = new Set(Library.modules().map((m) => m.key));
-    const extra = [...Object.keys(books).filter((k) => (books[k] || []).length), ...Library.pdfs().map((p) => p.key)]
+    const extra = [...Object.keys(books).filter((k) => (books[k] || []).length), ...Library.pdfs().map((p) => p.key), ...Library.videos().map((v) => v.key)]
       .filter((k) => k && k !== "My Books" && !k.startsWith("module:") && !moduleKeys.has(k) && !feedCourses.includes(k));
     return [...feedCourses, ...[...new Set(extra)].sort()];
   }

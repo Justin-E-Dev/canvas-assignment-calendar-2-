@@ -23,6 +23,23 @@ module.exports = async function handler(req, res) {
     return res.status(405).json({ error: "Use POST" });
   }
   if (!sameSite(req)) return res.status(403).json({ error: "Not allowed." });
+
+  // { op: "info", videoId }: title, channel and thumbnail of one video (YouTube's
+  // public oEmbed, no key needed). Used when you add a video to a course or module.
+  if ((req.body || {}).op === "info") {
+    const videoId = String(req.body.videoId || "");
+    if (!/^[\w-]{11}$/.test(videoId)) return res.status(400).json({ error: "That isn't a YouTube video link." });
+    try {
+      const r = await fetch(`https://www.youtube.com/oembed?${new URLSearchParams({ url: `https://www.youtube.com/watch?v=${videoId}`, format: "json" })}`, { signal: AbortSignal.timeout(8000) });
+      if (r.status === 401 || r.status === 403) return res.status(400).json({ error: "That video is private or can't be shared, so Gemini can't watch it." });
+      if (!r.ok) return res.status(404).json({ error: "Couldn't find that video. Check the link." });
+      const d = await r.json();
+      return res.status(200).json({ title: decode(d.title), channel: decode(d.author_name), thumb: `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg` });
+    } catch {
+      return res.status(502).json({ error: "Couldn't reach YouTube. Try again." });
+    }
+  }
+
   const key = process.env.YOUTUBE_API_KEY;
   if (!key) return res.status(503).json({ error: "No YouTube key set up.", setup: true });
 

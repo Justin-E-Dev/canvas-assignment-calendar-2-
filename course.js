@@ -59,8 +59,8 @@
     $("heroTitle").textContent = m ? m.name : parsed.title;
     $("heroTitle").title = m ? m.name : key;
     document.title = `${m ? m.name : parsed.title} · Efficient Learning`;
-    const nb = books().length, np = Library.pdfs(key).length;
-    $("heroCount").textContent = [nb && `${nb} book${nb === 1 ? "" : "s"}`, np && `${np} PDF${np === 1 ? "" : "s"}`].filter(Boolean).join(" · ") || "Nothing added yet";
+    const nb = books().length, np = Library.pdfs(key).length, nv = Library.videos(key).length;
+    $("heroCount").textContent = [nb && `${nb} book${nb === 1 ? "" : "s"}`, np && `${np} PDF${np === 1 ? "" : "s"}`, nv && `${nv} video${nv === 1 ? "" : "s"}`].filter(Boolean).join(" · ") || "Nothing added yet";
     $("renameBtn").classList.toggle("hidden", !m);
     $("deleteModuleBtn").classList.toggle("hidden", !m);
   }
@@ -94,9 +94,10 @@
   });
   $("heroTitleInput").addEventListener("blur", () => finishRename(true));
   $("deleteModuleBtn").onclick = () => {
-    const n = books().length + Library.pdfs(key).length;
-    if (!confirm(`Delete the module "${$("heroTitle").textContent}"?${n ? ` Its ${n} book${n === 1 ? "" : "s"}/PDF${n === 1 ? "" : "s"} will be removed from it.` : ""}`)) return;
+    const n = books().length + Library.pdfs(key).length + Library.videos(key).length;
+    if (!confirm(`Delete the module "${$("heroTitle").textContent}"?${n ? ` Everything in it (${n} item${n === 1 ? "" : "s"}) will be removed.` : ""}`)) return;
     for (const p of Library.pdfs(key)) Library.deletePdf(p.id);
+    for (const v of Library.videos(key)) Library.deleteVideo(v.id);
     Library.deleteModule(moduleId());
     location.href = "index.html#learn";
   };
@@ -112,14 +113,15 @@
   }
 
   // ---------- Items and groups ----------
-  // Every item has an id: "book:<isbn or title>" or "pdf:<id>".
+  // Every item has an id: "book:<isbn or title>", "pdf:<id>" or "yt:<id>".
   function items() {
     return [
       ...books().map((b) => ({ id: `book:${bookId(b)}`, type: "book", book: b })),
       ...Library.pdfs(key).map((p) => ({ id: `pdf:${p.id}`, type: "pdf", pdf: p })),
+      ...Library.videos(key).map((v) => ({ id: `yt:${v.id}`, type: "video", video: v })),
     ];
   }
-  const titleOf = (it) => (it.type === "book" ? it.book.title : it.pdf.title);
+  const titleOf = (it) => (it.type === "book" ? it.book.title : it.type === "pdf" ? it.pdf.title : it.video.title);
 
   function groups() {
     const all = items();
@@ -138,6 +140,7 @@
     return [
       { name: "Books", items: all.filter((it) => it.type === "book") },
       { name: "PDFs", items: all.filter((it) => it.type === "pdf") },
+      { name: "Videos", items: all.filter((it) => it.type === "video") },
     ].filter((g) => g.items.length);
   }
 
@@ -148,7 +151,26 @@
   // A PDF's study page: overview, notes, concepts, flashcards, quiz (book.html in PDF mode).
   const studyHref = (p) => `book.html?${new URLSearchParams({ course: key, pdf: p.id, c: Library.colorFor(key) })}`;
 
+  const videoHref = (v) => `book.html?${new URLSearchParams({ course: key, video: v.id, c: Library.colorFor(key) })}`;
+
   function itemHtml(it) {
+    if (it.type === "video") {
+      const v = it.video;
+      const href = videoHref(v);
+      return `<article class="item" data-id="${esc(it.id)}">
+        <a class="video-cover" href="${href}" aria-hidden="true" tabindex="-1">${v.thumb ? `<img src="${esc(v.thumb)}" alt="" loading="lazy" onerror="this.remove()">` : ""}<span class="video-cover-play"></span></a>
+        <div class="item-info">
+          <span class="item-kind">Video${v.duration ? ` · ${esc(Library.clock(v.duration))}` : ""}</span>
+          <a class="item-title" href="${href}">${esc(v.title)}</a>
+          <span class="item-meta">${esc(v.channel || "YouTube")}</span>
+        </div>
+        <div class="item-actions">
+          <a class="btn btn-small" href="${href}">Open</a>
+          <a class="btn btn-small btn-ghost" href="${esc(Library.watchUrl(v.videoId))}" target="_blank" rel="noopener">Watch</a>
+          <button class="btn btn-small btn-ghost" type="button" data-act="remove">Remove</button>
+        </div>
+      </article>`;
+    }
     if (it.type === "book") {
       const b = it.book;
       const by = (b.authors || []).slice(0, 2).join(", ");
@@ -229,6 +251,14 @@
       if (act === "remove") removeBook(id.slice(5));
       return;
     }
+    if (id.startsWith("yt:")) {
+      const v = Library.videos(key).find((x) => x.id === id.slice(3));
+      if (act === "remove" && v && confirm(`Remove "${v.title}"?`)) {
+        Library.deleteVideo(v.id);
+        draw();
+      }
+      return;
+    }
     const pid = id.slice(4);
     const p = Library.pdfs(key).find((x) => x.id === pid);
     if (!p) return;
@@ -291,6 +321,55 @@
   });
 
   // ---------- Book search (moved here from the Learning Center) ----------
+  // ---------- YouTube videos: paste a link ----------
+  $("addVideoBtn").onclick = () => {
+    const box = $("videoAdd");
+    box.classList.toggle("hidden");
+    if (!box.classList.contains("hidden")) $("videoUrl").focus();
+  };
+  $("videoForm").onsubmit = async (ev) => {
+    ev.preventDefault();
+    const msg = $("videoMsg");
+    const videoId = Library.youtubeId($("videoUrl").value);
+    msg.className = "results-msg";
+    if (!videoId) {
+      msg.className = "results-msg error";
+      msg.textContent = "That doesn't look like a YouTube video link. Copy it from the address bar or the Share button.";
+      return;
+    }
+    if (Library.videos(key).some((v) => v.videoId === videoId)) {
+      msg.textContent = "That video is already here.";
+      return;
+    }
+    msg.textContent = "Getting the video's details…";
+    let info = { title: "YouTube video", channel: "", thumb: `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg` };
+    try {
+      const res = await fetch("/api/youtube", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ op: "info", videoId }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.status === 400 || res.status === 404) {
+        msg.className = "results-msg error";
+        msg.textContent = data.error || "Couldn't find that video.";
+        return;
+      }
+      if (res.ok) info = { ...info, ...data };
+    } catch {
+      /* offline: add it with a plain title; Gemini can still watch it later */
+    }
+    const id = Library.addVideo({ key, videoId, title: info.title, channel: info.channel, thumb: info.thumb });
+    if (!id) {
+      msg.className = "results-msg error";
+      msg.textContent = "Your browser's storage is full.";
+      return;
+    }
+    $("videoUrl").value = "";
+    msg.textContent = `Added “${info.title}”. Open it to get the overview and notes.`;
+    changed();
+  };
+
   $("addBookBtn").onclick = () => {
     const box = $("bookSearch");
     box.classList.toggle("hidden");
@@ -445,8 +524,9 @@
     status("Gemini is organizing…", { sticky: true });
     const refs = new Map();
     const payload = list.map((it, i) => {
-      const ref = `${it.type === "book" ? "B" : "P"}${i + 1}`;
+      const ref = `${{ book: "B", pdf: "P", video: "V" }[it.type]}${i + 1}`;
       refs.set(ref, it.id);
+      if (it.type === "video") return { ref, type: "Video", title: it.video.title, detail: [it.video.channel, it.video.duration && Library.clock(it.video.duration)].filter(Boolean).join(", ") };
       return it.type === "book"
         ? { ref, type: "Book", title: it.book.title, detail: [(it.book.authors || []).slice(0, 2).join(", "), it.book.year].filter(Boolean).join(", ") }
         : { ref, type: "PDF", title: it.pdf.title, detail: [it.pdf.pages && `${it.pdf.pages} pages`, it.pdf.fileName].filter(Boolean).join(", ") };

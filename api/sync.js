@@ -7,7 +7,7 @@ const { store, storeHint, redis, sameSite } = require("./_redis");
 
 const DATA = "cac:data"; // field -> JSON value
 const META = "cac:meta"; // field -> last change time (ms)
-const FIELD = /^(books|booksRemoved|myNotes|modules|pdfs|courseColors|organize|done|estimates|quizScores|gen:.{1,400})$/;
+const FIELD = /^(books|booksRemoved|myNotes|modules|pdfs|ytItems|courseColors|organize|done|estimates|quizScores|gen:.{1,400})$/;
 
 const pairs = (list) => {
   const o = {};

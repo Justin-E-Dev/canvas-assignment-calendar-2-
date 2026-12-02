@@ -208,6 +208,62 @@ const Library = (() => {
     };
   })();
 
+  // ---------- YouTube videos ----------
+  //   cac.ytItems { "<id>": { key, videoId, title, channel, thumb, at } }
+  function youtubeId(url) {
+    const s = String(url || "").trim();
+    if (/^[\w-]{11}$/.test(s)) return s;
+    try {
+      const u = new URL(/^https?:/i.test(s) ? s : `https://${s}`);
+      const host = u.hostname.replace(/^(www|m|music)\./, "");
+      let id = "";
+      if (host === "youtu.be") id = u.pathname.slice(1);
+      else if (host === "youtube.com" || host === "youtube-nocookie.com") {
+        id = u.searchParams.get("v") || (u.pathname.match(/^\/(?:embed|shorts|live|v)\/([\w-]{11})/) || [])[1] || "";
+      }
+      id = id.slice(0, 11);
+      return /^[\w-]{11}$/.test(id) ? id : null;
+    } catch {
+      return null;
+    }
+  }
+  const watchUrl = (videoId, seconds) => `https://www.youtube.com/watch?v=${videoId}${seconds ? `&t=${Math.floor(seconds)}s` : ""}`;
+  // 75 -> "1:15", 3725 -> "1:02:05"
+  function clock(sec) {
+    sec = Math.max(0, Math.round(Number(sec) || 0));
+    const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
+    return h ? `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}` : `${m}:${String(s).padStart(2, "0")}`;
+  }
+  // "1:02:05" / "3:20" / "200" -> seconds
+  function seconds(text) {
+    const parts = String(text || "").trim().split(":").map(Number);
+    if (!parts.length || parts.some((n) => !Number.isFinite(n))) return null;
+    return parts.reduce((a, n) => a * 60 + n, 0);
+  }
+  function videos(key) {
+    return Object.entries(load("cac.ytItems", {}) || {})
+      .filter(([, v]) => v && !v.deleted && (key === undefined || v.key === key))
+      .map(([id, v]) => ({ id, ...v }))
+      .sort((a, b) => (a.created || a.at) - (b.created || b.at));
+  }
+  function addVideo(meta) {
+    const all = load("cac.ytItems", {}) || {};
+    const id = newId();
+    all[id] = { ...meta, created: Date.now(), at: Date.now() };
+    return save("cac.ytItems", all) ? id : null;
+  }
+  function updateVideo(id, patch) {
+    const all = load("cac.ytItems", {}) || {};
+    if (!all[id] || all[id].deleted) return;
+    all[id] = { ...all[id], ...patch, at: Date.now() };
+    save("cac.ytItems", all);
+  }
+  function deleteVideo(id) {
+    const all = load("cac.ytItems", {}) || {};
+    all[id] = { deleted: true, at: Date.now() };
+    save("cac.ytItems", all);
+  }
+
   // ---------- Reading a PDF's text (pdf.js, loaded only when needed) ----------
   let pdfjs = null;
   function loadPdfJs() {
@@ -306,6 +362,7 @@ const Library = (() => {
     parseCourse, courseColors, setCourseColor,
     modules, addModule, updateModule, deleteModule, moduleFor, nameFor, colorFor,
     pdfs, addPdf, updatePdf, deletePdf, files, loadPdfJs, pdfPageTexts,
+    youtubeId, watchUrl, clock, seconds, videos, addVideo, updateVideo, deleteVideo,
     organized, setOrganized, gemini,
   };
 })();

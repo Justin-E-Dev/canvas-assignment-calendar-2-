@@ -103,6 +103,38 @@ In the instructions below, "the chapter" means this part of the PDF and "section
 ${prompt("chapter", book, chapter)}`;
 }
 
+// Video study pages: Gemini watches the YouTube video itself (sent as a video part).
+const VIDEO_SYSTEM = `You write study material for a college student from a video they're studying (a lecture, tutorial, explainer...).
+Base everything on what is said and shown in the video. You may add a little background where it helps understanding, but never contradict the video.
+Write in clear, plain language, in your own words.
+Follow the requested output format exactly and output nothing else.`;
+
+function videoOverviewPrompt(book) {
+  return `${describe(book)}
+Watch this whole video and explain what it is about, so a student understands its overall point before studying the details.
+Output exactly these lines and nothing else:
+PURPOSE: 1-2 sentences: the main point or message this video is trying to get across, and why it matters
+TYPE: what kind of video it is, in a few words (e.g. Lecture, Tutorial, Explainer, Worked example, Documentary)
+DURATION: the video's length as h:mm:ss or m:ss
+OVERVIEW: one paragraph (4-6 sentences, on a single line) explaining what it covers, in what order, and how the ideas connect
+TAKEAWAY: one key takeaway (4-7 TAKEAWAY lines, most important first)
+PART: start-end | short title of that part
+(Times as m:ss or h:mm:ss. 1-8 PART lines that split the video by topic, in order, from 0:00 to the end with no gaps. Use a single PART for a short video about one topic.)`;
+}
+
+function videoChapterPrompt(book, chapter, start, end) {
+  const when = start != null && end != null ? ` (from ${clock(start)} to ${clock(end)} in the video; you're given just that clip)` : "";
+  return `You're studying part ${chapter.number} ("${chapter.title}") of a video${when}.
+In the instructions below, "the chapter" means this part of the video and "sections" means the main topics in it, in the order they come up. Cover everything said and shown in it. Ignore any minimum length below: match the length to how much material this part has.
+
+${prompt("chapter", book, chapter)}`;
+}
+function clock(sec) {
+  sec = Math.max(0, Math.round(Number(sec) || 0));
+  const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
+  return h ? `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}` : `${m}:${String(s).padStart(2, "0")}`;
+}
+
 // ---------- Input checks ----------
 const clip = (v, n) => String(v ?? "").trim().slice(0, n);
 
@@ -307,7 +339,8 @@ class GeminiError extends Error {
 
 // Starts a streaming request to one model, trying lighter-to-heavier thinking settings
 // until the model accepts one. Returns the open response.
-async function openStream(model, text, signal, system = SYSTEM) {
+// media: optional { fileUri, start, end } for a YouTube video Gemini watches (seconds).
+async function openStream(model, text, signal, system = SYSTEM, media = null) {
   const url = `${API}/${encodeURIComponent(model)}:streamGenerateContent?alt=sse`;
   const headers = { "Content-Type": "application/json", "x-goog-api-key": process.env.GEMINI_API_KEY };
   let lastMsg = "";
@@ -316,13 +349,25 @@ async function openStream(model, text, signal, system = SYSTEM) {
   for (const thinking of known === undefined ? options : options.slice(known)) {
     const generationConfig = { temperature: 0.4, maxOutputTokens: 8192 };
     if (thinking) generationConfig.thinkingConfig = thinking;
+    const parts = [{ text }];
+    if (media) {
+      // Low resolution: far fewer tokens per second of video, plenty for slides and speech.
+      generationConfig.mediaResolution = "MEDIA_RESOLUTION_LOW";
+      const video = { fileData: { fileUri: media.fileUri } }; // a YouTube link, as in Google's examples
+      if (media.start != null || media.end != null) {
+        video.videoMetadata = {};
+        if (media.start != null) video.videoMetadata.startOffset = `${Math.floor(media.start)}s`;
+        if (media.end != null) video.videoMetadata.endOffset = `${Math.ceil(media.end)}s`;
+      }
+      parts.unshift(video);
+    }
     const res = await fetch(url, {
       method: "POST",
       headers,
       signal,
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: system }] },
-        contents: [{ role: "user", parts: [{ text }] }],
+        contents: [{ role: "user", parts }],
         generationConfig,
       }),
     });
@@ -337,13 +382,15 @@ async function openStream(model, text, signal, system = SYSTEM) {
     if (res.status === 429) throw new GeminiError("quota", lastMsg);
     if (res.status === 403 || (res.status === 400 && /api key/i.test(lastMsg))) throw new GeminiError("key", lastMsg);
     if (res.status >= 500) throw new GeminiError("busy", lastMsg);
+    if (res.status === 400 && /token/i.test(lastMsg) && /exceed|limit|maximum|too (long|large)/i.test(lastMsg)) throw new GeminiError("toolong", lastMsg);
+    if (media && res.status === 400) throw new GeminiError("video", lastMsg);
     throw new GeminiError("other", lastMsg);
   }
   throw new GeminiError("model", lastMsg || "No thinking setting accepted");
 }
 
 // ---------- Streaming one round (up to 45 s) ----------
-async function streamRound(res, text, prefer, avoid, system) {
+async function streamRound(res, text, prefer, avoid, system, media = null) {
   res.statusCode = 200;
   res.setHeader("Content-Type", "application/x-ndjson; charset=utf-8");
   res.setHeader("Cache-Control", "no-store");
@@ -359,10 +406,11 @@ async function streamRound(res, text, prefer, avoid, system) {
     const controller = new AbortController();
     let why = null; // "first" = no text in time, "round" = 45 s up
     const roundTimer = setTimeout(() => { why = why || "round"; controller.abort(); }, left);
-    const firstTimer = setTimeout(() => { why = "first"; controller.abort(); }, Math.min(FIRST_TEXT_MS, left));
+    // Watching a video takes longer before the first words come.
+    const firstTimer = setTimeout(() => { why = "first"; controller.abort(); }, Math.min(media ? 40000 : FIRST_TEXT_MS, left));
     let wrote = false;
     try {
-      const r = await openStream(model, text, controller.signal, system);
+      const r = await openStream(model, text, controller.signal, system, media);
       const reader = r.body.getReader();
       const decoder = new TextDecoder();
       let buf = "";
@@ -448,6 +496,8 @@ async function streamRound(res, text, prefer, avoid, system) {
       slow: "Gemini was slow to start.",
       busy: "Gemini is busy right now.",
       model: "None of the Gemini models are available to this key.",
+      toolong: "This is too long for Gemini to take in at once on the free plan.",
+      video: "Gemini couldn't open this video. It may be private, age-restricted, members-only or unavailable.",
     }[err.kind] || "Gemini had a problem.",
     retryAfter: { quota: Math.min(60, Math.ceil(wait || 20)), slow: 2, busy: 10, other: 5 }[err.kind] || null,
     setup: err.kind === "key",
@@ -510,7 +560,7 @@ module.exports = async function handler(req, res) {
 
   const body = req.body || {};
   const action = body.action;
-  if (!["chapters", "chapter", "outline", "concepts", "flashcards", "quiz", "section", "ask", "pdftitle", "organize", "pdfoverview", "pdfchapter"].includes(action)) {
+  if (!["chapters", "chapter", "outline", "concepts", "flashcards", "quiz", "section", "ask", "pdftitle", "organize", "pdfoverview", "pdfchapter", "videooverview", "videochapter"].includes(action)) {
     return res.status(400).json({ error: "Unknown action." });
   }
   if (action === "pdftitle" || action === "organize") {
@@ -535,6 +585,30 @@ module.exports = async function handler(req, res) {
   }
   const book = readBook(body.book);
   if (!book) return res.status(400).json({ error: "Missing book details." });
+  if (action === "videooverview" || action === "videochapter") {
+    const videoId = clip(body.videoId, 20);
+    if (!/^[\w-]{11}$/.test(videoId)) return res.status(400).json({ error: "That isn't a YouTube video." });
+    const media = { fileUri: `https://www.youtube.com/watch?v=${videoId}` };
+    let text;
+    if (action === "videooverview") text = videoOverviewPrompt(book);
+    else {
+      const chapter = { number: clip(body.chapter && body.chapter.number, 20) || "1", title: clip(body.chapter && body.chapter.title, 200) };
+      const start = Number.isFinite(Number(body.start)) ? Number(body.start) : null;
+      const end = Number.isFinite(Number(body.end)) && Number(body.end) > (start || 0) ? Number(body.end) : null;
+      if (start != null) media.start = start;
+      if (end != null) media.end = end;
+      text = videoChapterPrompt(book, chapter, start, end);
+    }
+    const soFar = clip(body.soFar, 24000);
+    const avoid = (Array.isArray(body.avoid) ? body.avoid : []).slice(0, 10).map((m) => clip(m, 80));
+    try {
+      return await streamRound(res, text + (soFar ? continuation(soFar) : ""), clip(body.prefer, 80), avoid, VIDEO_SYSTEM, media);
+    } catch (err) {
+      console.error("gemini", action, err);
+      if (!res.headersSent) return res.status(502).json({ error: "Gemini had a problem.", retryAfter: 5 });
+      return res.end();
+    }
+  }
   if (action === "pdfoverview" || action === "pdfchapter") {
     const docText = clip(body.text, action === "pdfoverview" ? 150000 : 90000);
     if (!docText) return res.status(400).json({ error: "This PDF has no readable text." });
