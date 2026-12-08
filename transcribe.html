@@ -63,17 +63,31 @@
       </header>
 
       <section class="glass panel tx-panel">
-        <label class="tx-drop" id="drop">
-          <input id="fileInput" type="file" accept="video/*,audio/*,.mkv,.mov,.m4a,.mp3,.wav" hidden>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>
-          <strong id="dropTitle">Choose a video file</strong>
-          <span id="dropHint" class="note">or drag one here (MP4, MOV, WebM, MP3, M4A…)</span>
-        </label>
+        <div class="tx-tabs" role="tablist">
+          <button id="tabFile" class="tx-tab on" type="button" role="tab" aria-selected="true">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>
+            Upload a video
+          </button>
+          <button id="tabLink" class="tx-tab" type="button" role="tab" aria-selected="false">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg>
+            Paste a link
+          </button>
+        </div>
 
-        <div class="or">or</div>
+        <div id="filePane">
+          <label class="tx-drop" id="drop">
+            <input id="fileInput" type="file" accept="video/*,audio/*,.mkv,.mov,.m4a,.mp3,.wav" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>
+            <strong id="dropTitle">Upload a video you've downloaded</strong>
+            <span class="btn btn-small" id="dropBtn">Choose video file</span>
+            <span id="dropHint" class="note">or drag it here · MP4, MOV, WebM, MP3, M4A…</span>
+          </label>
+        </div>
 
-        <label for="urlInput" class="tx-label">Video link</label>
-        <input id="urlInput" type="url" placeholder="https://www.youtube.com/watch?v=…  or a direct link to a video file">
+        <div id="linkPane" class="hidden">
+          <label for="urlInput" class="tx-label">Video link</label>
+          <input id="urlInput" type="url" placeholder="https://www.youtube.com/watch?v=…  or a direct link to a video file">
+        </div>
 
         <div class="tx-options">
           <label><input id="optTimes" type="checkbox" checked> Timestamps</label>
@@ -104,12 +118,20 @@
   </div>
 
   <style>
-    .tx-panel { display: grid; gap: 12px; }
+    .tx-panel { display: grid; gap: 14px; }
+    .tx-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 5px; border-radius: 16px; background: var(--glass-strong); }
+    .tx-tab { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 11px 10px; border: 1px solid transparent; border-radius: 12px; background: none; color: var(--muted); font: inherit; font-weight: 600; cursor: pointer; }
+    .tx-tab svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+    .tx-tab.on { background: var(--glass-hover, #fff); color: var(--text); border-color: var(--glass-edge); box-shadow: var(--highlight); }
+    .tx-tab.on svg { color: var(--accent); }
+    #linkPane { display: grid; gap: 8px; }
+    #linkPane.hidden { display: none; }
     .tx-drop { display: grid; justify-items: center; gap: 6px; padding: 30px 16px; border: 2px dashed var(--glass-edge); border-radius: 18px; cursor: pointer; text-align: center; transition: background 0.15s, border-color 0.15s; }
     .tx-drop svg { width: 34px; height: 34px; fill: none; stroke: var(--accent); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
     .tx-drop:hover, .tx-drop.over { background: var(--glass-strong); border-color: color-mix(in srgb, var(--accent) 55%, transparent); }
     .tx-drop.has-file { border-style: solid; border-color: color-mix(in srgb, var(--accent) 55%, transparent); }
     .tx-drop .note { margin: 0; }
+    .tx-drop .btn { pointer-events: none; margin: 4px 0; }
     .tx-label { font-weight: 600; font-size: 0.9rem; }
     .tx-panel .or { text-align: center; color: var(--muted); font-size: 0.85rem; }
     .tx-options { display: flex; gap: 18px; flex-wrap: wrap; font-size: 0.92rem; }
@@ -123,6 +145,6 @@
     .tx-preview { white-space: pre-wrap; word-wrap: break-word; font: inherit; font-size: 0.92rem; line-height: 1.6; max-height: 420px; overflow: auto; margin: 8px 0 14px; padding: 14px 16px; border-radius: 14px; background: var(--glass-strong); }
     .tx-preview:empty { display: none; }
   </style>
-  <script src="transcribe.js?v=20261208a"></script>
+  <script src="transcribe.js?v=20261208b"></script>
 </body>
 </html>

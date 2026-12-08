@@ -23,23 +23,30 @@
   function pickFile(f) {
     if (!f) return;
     file = f;
-    $("urlInput").value = "";
+    setMode("file");
     drop.classList.add("has-file");
     $("dropTitle").textContent = f.name;
-    $("dropHint").textContent = `${(f.size / 1048576).toFixed(1)} MB · click to choose a different file`;
+    $("dropBtn").textContent = "Choose a different file";
+    $("dropHint").textContent = `${(f.size / 1048576).toFixed(1)} MB · ready to transcribe`;
   }
   $("fileInput").addEventListener("change", (e) => pickFile(e.target.files[0]));
   ["dragenter", "dragover"].forEach((t) => drop.addEventListener(t, (e) => { e.preventDefault(); drop.classList.add("over"); }));
   ["dragleave", "drop"].forEach((t) => drop.addEventListener(t, (e) => { e.preventDefault(); drop.classList.remove("over"); }));
   drop.addEventListener("drop", (e) => pickFile(e.dataTransfer.files[0]));
-  $("urlInput").addEventListener("input", () => {
-    if (!$("urlInput").value.trim() || !file) return;
-    file = null;
-    $("fileInput").value = "";
-    drop.classList.remove("has-file");
-    $("dropTitle").textContent = "Choose a video file";
-    $("dropHint").textContent = "or drag one here (MP4, MOV, WebM, MP3, M4A…)";
-  });
+  // Two tabs: "Upload a video" and "Paste a link". Whichever is showing is what gets transcribed.
+  let mode = "file";
+  function setMode(m) {
+    mode = m;
+    $("tabFile").classList.toggle("on", m === "file");
+    $("tabLink").classList.toggle("on", m === "link");
+    $("tabFile").setAttribute("aria-selected", m === "file");
+    $("tabLink").setAttribute("aria-selected", m === "link");
+    $("filePane").classList.toggle("hidden", m !== "file");
+    $("linkPane").classList.toggle("hidden", m !== "link");
+    if (m === "link") $("urlInput").focus();
+  }
+  $("tabFile").addEventListener("click", () => setMode("file"));
+  $("tabLink").addEventListener("click", () => setMode("link"));
 
   // ---------- Progress ----------
   const setStatus = (s) => { $("status").textContent = s; };
@@ -394,11 +401,12 @@
   });
 
   $("startBtn").addEventListener("click", async () => {
-    const url = $("urlInput").value.trim();
-    if (!file && !url) {
+    const url = mode === "link" ? $("urlInput").value.trim() : "";
+    const useFile = mode === "file" ? file : null;
+    if (!useFile && !url) {
       $("progressBox").classList.remove("hidden");
       setStatus("Nothing to transcribe yet");
-      setMsg("Choose a video file or paste a link first.", true);
+      setMsg(mode === "file" ? "Choose a video file first." : "Paste a link first.", true);
       return;
     }
     const opts = { timestamps: $("optTimes").checked, speakers: $("optSpeakers").checked };
@@ -421,9 +429,9 @@
       if (atEnd) preview.scrollTop = preview.scrollHeight;
     };
     try {
-      const id = !file && youtubeId(url);
+      const id = !useFile && youtubeId(url);
       if (id) await runYouTube(id, opts, show);
-      else if (file) await runAudio(file, file.name, opts, show);
+      else if (useFile) await runAudio(useFile, useFile.name, opts, show);
       else {
         let u;
         try { u = new URL(url); } catch { throw fatal("That doesn't look like a link."); }
