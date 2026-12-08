@@ -267,6 +267,35 @@ ${soFar}
 >>>
 Continue EXACTLY where it stops (even mid-sentence or mid-line). Don't repeat anything above and don't start over. If the answer is already complete, reply with nothing.`;
 
+// ---------- Video transcriber (transcribe.html) ----------
+const TRANSCRIBE_SYSTEM = `You are a careful transcriptionist. You write down exactly what is said in a recording, word for word.
+Never summarize, shorten, translate or add commentary. Output only the transcript text.`;
+
+function transcribePrompt(start, end, timestamps, speakers) {
+  const where = start != null
+    ? `This piece starts ${clock(start)} into the video${end != null ? ` and ends at ${clock(end)}` : ""}.`
+    : "";
+  return [
+    "Transcribe all speech in this recording, word for word, in the language it is spoken in.",
+    where,
+    "- Write it as readable paragraphs: start a new paragraph when the speaker changes or the topic shifts, roughly every 30-60 seconds.",
+    timestamps
+      ? `- Begin every paragraph with its start time in the whole video as [m:ss] or [h:mm:ss]${start ? ` (add ${clock(start)} to times inside this piece)` : ""}.`
+      : "- No timestamps.",
+    speakers ? "- When more than one person speaks, begin their paragraphs with a label like \"Speaker 1:\" (or their name if it's said)." : "",
+    "- Leave out filler sounds (um, uh) but keep every real word. Mark unclear words as [inaudible].",
+    "- If there's no speech at all, output exactly: [no speech]",
+    "- The recording may start or end mid-sentence: transcribe exactly the words you hear, without completing them.",
+    "- Output only the transcript, with no heading or notes.",
+  ].filter(Boolean).join("\n");
+}
+
+function clock(sec) {
+  sec = Math.max(0, Math.floor(sec));
+  const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
+  return h ? `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}` : `${m}:${String(s).padStart(2, "0")}`;
+}
+
 // ---------- Choosing a model ----------
 // Flash-Lite first: fastest, and usually the most generous free daily limit.
 // Each model has its OWN free limit, so when one is used up we move to the next.
@@ -350,7 +379,10 @@ async function openStream(model, text, signal, system = SYSTEM, media = null) {
     const generationConfig = { temperature: 0.4, maxOutputTokens: 8192 };
     if (thinking) generationConfig.thinkingConfig = thinking;
     const parts = [{ text }];
-    if (media) {
+    if (media && media.inline) {
+      // Audio sent along with the request (a piece of an uploaded video's soundtrack).
+      parts.unshift({ inlineData: { mimeType: media.inline.mimeType, data: media.inline.data } });
+    } else if (media) {
       // Low resolution: far fewer tokens per second of video, plenty for slides and speech.
       generationConfig.mediaResolution = "MEDIA_RESOLUTION_LOW";
       const video = { fileData: { fileUri: media.fileUri } }; // a YouTube link, as in Google's examples
@@ -560,6 +592,34 @@ module.exports = async function handler(req, res) {
 
   const body = req.body || {};
   const action = body.action;
+  if (action === "transcribe") {
+    // Either { videoId, start, end } for a YouTube video, or { audio: { mimeType, data } }
+    // for a piece of an uploaded video's soundtrack (base64, kept under Vercel's 4.5 MB limit).
+    const start = Number.isFinite(Number(body.start)) ? Math.max(0, Number(body.start)) : null;
+    const end = Number.isFinite(Number(body.end)) && Number(body.end) > (start || 0) ? Number(body.end) : null;
+    let media;
+    if (body.audio && typeof body.audio.data === "string") {
+      const mimeType = clip(body.audio.mimeType, 40);
+      if (!/^audio\/[\w.+-]+$/.test(mimeType)) return res.status(400).json({ error: "That isn't audio." });
+      media = { inline: { mimeType, data: body.audio.data } };
+    } else {
+      const videoId = clip(body.videoId, 20);
+      if (!/^[\w-]{11}$/.test(videoId)) return res.status(400).json({ error: "That isn't a YouTube video." });
+      media = { fileUri: `https://www.youtube.com/watch?v=${videoId}` };
+      if (start != null) media.start = start;
+      if (end != null) media.end = end;
+    }
+    const soFar = clip(body.soFar, 24000);
+    const text = transcribePrompt(start, end, body.timestamps !== false, !!body.speakers) + (soFar ? continuation(soFar) : "");
+    const avoid = (Array.isArray(body.avoid) ? body.avoid : []).slice(0, 10).map((m) => clip(m, 80));
+    try {
+      return await streamRound(res, text, clip(body.prefer, 80), avoid, TRANSCRIBE_SYSTEM, media);
+    } catch (err) {
+      console.error("gemini transcribe", err);
+      if (!res.headersSent) return res.status(502).json({ error: "Gemini had a problem.", retryAfter: 5 });
+      return res.end();
+    }
+  }
   if (!["chapters", "chapter", "outline", "concepts", "flashcards", "quiz", "section", "ask", "pdftitle", "organize", "pdfoverview", "pdfchapter", "videooverview", "videochapter"].includes(action)) {
     return res.status(400).json({ error: "Unknown action." });
   }

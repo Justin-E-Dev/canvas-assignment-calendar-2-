@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Video Transcriber · Efficient Learning</title>
+  <link rel="icon" href="logo.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css?v=20261202b">
+  <script src="theme.js"></script>
+  <script src="sync.js?v=20261202b"></script>
+</head>
+<body>
+  <div class="backdrop" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
+
+  <div class="shell">
+    <aside class="side glass">
+      <a class="brand" href="index.html#board" aria-label="Efficient Learning home">
+        <svg class="logo-mark" viewBox="0 0 40 40" aria-hidden="true">
+        <defs>
+        <linearGradient id="el-bg" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" stop-color="#6b95ff"/>
+        <stop offset="1" stop-color="#2d3b8e"/>
+        </linearGradient>
+        </defs>
+        <rect width="40" height="40" rx="11" fill="url(#el-bg)"/>
+        <path d="M8 14.5c4-1.6 8-1.4 12 1 4-2.4 8-2.6 12-1v13.5c-4-1.6-8-1.4-12 1-4-2.4-8-2.6-12-1z" fill="#fff" fill-opacity="0.16" stroke="#fff" stroke-width="1.8" stroke-linejoin="round"/>
+        <path d="M20 15.5v13.5" stroke="#fff" stroke-width="1.6" stroke-opacity="0.7"/>
+        <path d="M12 24.5l4.5-4 3.5 2.2 6.5-6.2" fill="none" stroke="#ffd27a" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M23.3 15.8h3.5v3.5" fill="none" stroke="#ffd27a" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <span class="logo-text"><strong>Efficient</strong><span>Learning</span></span>
+      </a>
+
+      <nav class="side-nav" aria-label="Sections">
+        <a href="index.html#board">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="3"/><path d="M3 9h18M8 2v4M16 2v4"/></svg>
+          <span>Assignment Board</span>
+        </a>
+        <a href="index.html#learn">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h6a3 3 0 0 1 3 3v12a2 2 0 0 0-2-2H3zM21 5h-6a3 3 0 0 0-3 3v12a2 2 0 0 1 2-2h7z"/></svg>
+          <span>Learning Center</span>
+        </a>
+        <a href="transcribe.html" class="active" aria-current="page">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="13" height="14" rx="2"/><path d="M16 10l5-3v10l-5-3M6 10h7M6 14h5"/></svg>
+          <span>Video Transcriber</span>
+        </a>
+      </nav>
+
+      <div class="side-actions">
+        <button class="side-btn" type="button" data-theme-btn>Auto mode</button>
+      </div>
+    </aside>
+
+    <div class="main">
+      <header class="topbar glass">
+        <div>
+          <p class="top-date">Turn any video into a .txt file</p>
+          <h1>Video Transcriber</h1>
+        </div>
+      </header>
+
+      <section class="glass panel tx-panel">
+        <label class="tx-drop" id="drop">
+          <input id="fileInput" type="file" accept="video/*,audio/*,.mkv,.mov,.m4a,.mp3,.wav" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>
+          <strong id="dropTitle">Choose a video file</strong>
+          <span id="dropHint" class="note">or drag one here (MP4, MOV, WebM, MP3, M4A…)</span>
+        </label>
+
+        <div class="or">or</div>
+
+        <label for="urlInput" class="tx-label">Video link</label>
+        <input id="urlInput" type="url" placeholder="https://www.youtube.com/watch?v=…  or a direct link to a video file">
+
+        <div class="tx-options">
+          <label><input id="optTimes" type="checkbox" checked> Timestamps</label>
+          <label><input id="optSpeakers" type="checkbox"> Speaker labels</label>
+        </div>
+
+        <div class="row tx-actions">
+          <button id="startBtn" class="btn" type="button">Transcribe</button>
+          <button id="stopBtn" class="btn btn-ghost hidden" type="button">Stop</button>
+        </div>
+        <p class="note">When it's finished, the transcript downloads as a .txt file by itself. YouTube videos must be public. Uploaded files are read in your browser; only their sound is sent to Gemini, in small pieces.</p>
+      </section>
+
+      <section id="progressBox" class="glass panel hidden">
+        <div class="tx-status-row">
+          <p id="status" class="tx-status">Starting…</p>
+          <p id="pct" class="tx-pct"></p>
+        </div>
+        <div class="tx-bar"><span id="bar"></span></div>
+        <p id="msg" class="msg"></p>
+        <pre id="preview" class="tx-preview"></pre>
+        <div class="row tx-actions">
+          <button id="downloadBtn" class="btn hidden" type="button">Download .txt</button>
+          <button id="copyBtn" class="btn btn-ghost hidden" type="button">Copy text</button>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <style>
+    .tx-panel { display: grid; gap: 12px; }
+    .tx-drop { display: grid; justify-items: center; gap: 6px; padding: 30px 16px; border: 2px dashed var(--glass-edge); border-radius: 18px; cursor: pointer; text-align: center; transition: background 0.15s, border-color 0.15s; }
+    .tx-drop svg { width: 34px; height: 34px; fill: none; stroke: var(--accent); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+    .tx-drop:hover, .tx-drop.over { background: var(--glass-strong); border-color: color-mix(in srgb, var(--accent) 55%, transparent); }
+    .tx-drop.has-file { border-style: solid; border-color: color-mix(in srgb, var(--accent) 55%, transparent); }
+    .tx-drop .note { margin: 0; }
+    .tx-label { font-weight: 600; font-size: 0.9rem; }
+    .tx-panel .or { text-align: center; color: var(--muted); font-size: 0.85rem; }
+    .tx-options { display: flex; gap: 18px; flex-wrap: wrap; font-size: 0.92rem; }
+    .tx-options label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+    .tx-actions { flex-wrap: wrap; }
+    .tx-status-row { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; }
+    .tx-status { margin: 0; font-weight: 600; }
+    .tx-pct { margin: 0; color: var(--muted); font-variant-numeric: tabular-nums; }
+    .tx-bar { height: 8px; border-radius: 99px; background: var(--glass-strong); overflow: hidden; margin: 10px 0; }
+    .tx-bar span { display: block; height: 100%; width: 0; background: var(--accent); border-radius: inherit; transition: width 0.3s; }
+    .tx-preview { white-space: pre-wrap; word-wrap: break-word; font: inherit; font-size: 0.92rem; line-height: 1.6; max-height: 420px; overflow: auto; margin: 8px 0 14px; padding: 14px 16px; border-radius: 14px; background: var(--glass-strong); }
+    .tx-preview:empty { display: none; }
+  </style>
+  <script src="transcribe.js?v=20261208a"></script>
+</body>
+</html>
