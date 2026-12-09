@@ -296,6 +296,33 @@ function clock(sec) {
   return h ? `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}` : `${m}:${String(s).padStart(2, "0")}`;
 }
 
+// ---------- Teleprompter (teleprompter.html): rewriting a speech ----------
+const SPEECH_SYSTEM = `You are a speechwriting coach who edits scripts that will be read aloud from a teleprompter.
+Make exactly the change the speaker asks for and keep everything else as close to the original as you can.
+Write for the ear: natural spoken sentences, nothing that only works on paper.
+Output only the script text: no title, no notes, no Markdown, no quotation marks around it.`;
+
+function rewritePrompt(script, instruction, selection) {
+  if (selection) {
+    return `Here is the speaker's whole script, for context:
+<<<
+${script}
+>>>
+They selected this part of it:
+<<<
+${selection}
+>>>
+Their request: ${instruction}
+Rewrite ONLY the selected part as requested, so that it still fits smoothly into the script. Output only the new version of the selected part.`;
+  }
+  return `Here is the speaker's script:
+<<<
+${script || "(empty)"}
+>>>
+Their request: ${instruction}
+${script ? "Apply the request and output the whole updated script." : "Write the script they asked for."} Keep the paragraph breaks (blank lines between paragraphs).`;
+}
+
 // ---------- Choosing a model ----------
 // Flash-Lite first: fastest, and usually the most generous free daily limit.
 // Each model has its OWN free limit, so when one is used up we move to the next.
@@ -592,6 +619,20 @@ module.exports = async function handler(req, res) {
 
   const body = req.body || {};
   const action = body.action;
+  if (action === "rewrite") {
+    const instruction = clip(body.instruction, 2000);
+    if (!instruction) return res.status(400).json({ error: "Say what you'd like changed." });
+    const soFar = clip(body.soFar, 40000);
+    const text = rewritePrompt(clip(body.script, 40000), instruction, clip(body.selection, 20000)) + (soFar ? continuation(soFar) : "");
+    const avoid = (Array.isArray(body.avoid) ? body.avoid : []).slice(0, 10).map((m) => clip(m, 80));
+    try {
+      return await streamRound(res, text, clip(body.prefer, 80), avoid, SPEECH_SYSTEM);
+    } catch (err) {
+      console.error("gemini rewrite", err);
+      if (!res.headersSent) return res.status(502).json({ error: "Gemini had a problem.", retryAfter: 5 });
+      return res.end();
+    }
+  }
   if (action === "transcribe") {
     // Either { videoId, start, end } for a YouTube video, or { audio: { mimeType, data } }
     // for a piece of an uploaded video's soundtrack (base64, kept under Vercel's 4.5 MB limit).

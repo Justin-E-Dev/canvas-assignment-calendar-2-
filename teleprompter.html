@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Teleprompter · Efficient Learning</title>
+  <link rel="icon" href="logo.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css?v=20261202b">
+  <script src="theme.js"></script>
+  <script src="sync.js?v=20261202b"></script>
+</head>
+<body>
+  <div class="backdrop" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
+
+  <div class="shell">
+    <aside class="side glass">
+      <a class="brand" href="index.html#board" aria-label="Efficient Learning home">
+        <svg class="logo-mark" viewBox="0 0 40 40" aria-hidden="true">
+        <defs>
+        <linearGradient id="el-bg" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" stop-color="#6b95ff"/>
+        <stop offset="1" stop-color="#2d3b8e"/>
+        </linearGradient>
+        </defs>
+        <rect width="40" height="40" rx="11" fill="url(#el-bg)"/>
+        <path d="M8 14.5c4-1.6 8-1.4 12 1 4-2.4 8-2.6 12-1v13.5c-4-1.6-8-1.4-12 1-4-2.4-8-2.6-12-1z" fill="#fff" fill-opacity="0.16" stroke="#fff" stroke-width="1.8" stroke-linejoin="round"/>
+        <path d="M20 15.5v13.5" stroke="#fff" stroke-width="1.6" stroke-opacity="0.7"/>
+        <path d="M12 24.5l4.5-4 3.5 2.2 6.5-6.2" fill="none" stroke="#ffd27a" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M23.3 15.8h3.5v3.5" fill="none" stroke="#ffd27a" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <span class="logo-text"><strong>Efficient</strong><span>Learning</span></span>
+      </a>
+
+      <nav class="side-nav" aria-label="Sections">
+        <a href="index.html#board">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="3"/><path d="M3 9h18M8 2v4M16 2v4"/></svg>
+          <span>Assignment Board</span>
+        </a>
+        <a href="index.html#learn">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h6a3 3 0 0 1 3 3v12a2 2 0 0 0-2-2H3zM21 5h-6a3 3 0 0 0-3 3v12a2 2 0 0 1 2-2h7z"/></svg>
+          <span>Learning Center</span>
+        </a>
+        <a href="transcribe.html">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="13" height="14" rx="2"/><path d="M16 10l5-3v10l-5-3M6 10h7M6 14h5"/></svg>
+          <span>Video Transcriber</span>
+        </a>
+        <a href="teleprompter.html" class="active" aria-current="page">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M7 8h10M7 12h6M12 16v4M8 20h8"/></svg>
+          <span>Teleprompter</span>
+        </a>
+      </nav>
+
+      <div class="side-actions">
+        <button class="side-btn" type="button" data-theme-btn>Auto mode</button>
+      </div>
+    </aside>
+
+    <div class="main">
+      <header class="topbar glass">
+        <div>
+          <p class="top-date">Practice your speech</p>
+          <h1>Teleprompter</h1>
+        </div>
+        <button id="presentBtn" class="btn" type="button">▶ Start prompter</button>
+      </header>
+
+      <section class="glass panel tp-edit">
+        <div class="tp-head">
+          <label for="script" class="tp-label">Your script</label>
+          <p id="stats" class="note"></p>
+        </div>
+        <textarea id="script" spellcheck="true" placeholder="Type or paste your speech here. Leave a blank line between paragraphs."></textarea>
+        <div class="row tp-row">
+          <button id="undoBtn" class="btn btn-ghost btn-small" type="button" disabled>Undo AI change</button>
+          <span class="note" id="saved">Saved on this device</span>
+        </div>
+      </section>
+
+      <section class="glass panel tp-ai">
+        <h2 class="tp-h2">Ask AI to change it</h2>
+        <p class="note">Select part of your script first to change only that part, or leave nothing selected to change the whole thing.</p>
+        <div class="tp-chips" id="chips">
+          <button type="button" class="tp-chip">Make it shorter</button>
+          <button type="button" class="tp-chip">Make it sound more natural and conversational</button>
+          <button type="button" class="tp-chip">Give it a stronger opening</button>
+          <button type="button" class="tp-chip">Give it a stronger ending</button>
+          <button type="button" class="tp-chip">Fix grammar and awkward wording</button>
+          <button type="button" class="tp-chip">Make it more formal</button>
+        </div>
+        <div class="row">
+          <input id="aiInput" type="text" placeholder="e.g. make it about 2 minutes long, add a joke to the intro…">
+          <button id="aiBtn" class="btn" type="button">Ask AI</button>
+        </div>
+        <p id="aiMsg" class="msg"></p>
+      </section>
+
+      <section class="glass panel tp-settings">
+        <h2 class="tp-h2">Prompter settings</h2>
+        <div class="tp-grid">
+          <label>Scrolling
+            <select id="mode">
+              <option value="voice">Follow my voice</option>
+              <option value="auto">Steady speed</option>
+            </select>
+          </label>
+          <label>Speaking pace <span id="wpmVal"></span>
+            <input id="wpm" type="range" min="80" max="220" step="5">
+          </label>
+          <label>Text size <span id="sizeVal"></span>
+            <input id="size" type="range" min="24" max="96" step="2">
+          </label>
+          <label class="tp-check"><input id="mirror" type="checkbox"> Mirror text (for a glass teleprompter)</label>
+        </div>
+        <p class="note"><strong>Follow my voice</strong> listens through your microphone and moves along as you speak (Chrome, Edge or Safari). <strong>Steady speed</strong> scrolls at your speaking pace. The pace is also used for the time estimate until it learns how fast you talk.</p>
+      </section>
+    </div>
+  </div>
+
+  <!-- The prompter itself (full screen) -->
+  <div id="prompter" class="tp-prompter hidden" aria-label="Teleprompter">
+    <div class="tp-marker" aria-hidden="true"></div>
+    <div id="scroller" class="tp-scroller"><div id="text" class="tp-text"></div></div>
+    <div class="tp-timer" id="timer"><span id="left">–</span><small id="elapsed"></small></div>
+    <div class="tp-bar">
+      <button id="playBtn" class="tp-btn tp-main" type="button">▶ Start</button>
+      <button id="restartBtn" class="tp-btn" type="button" title="Back to the beginning">⟲ Restart</button>
+      <button id="timerBtn" class="tp-btn" type="button">Hide timer</button>
+      <span class="tp-sep"></span>
+      <button id="smallerBtn" class="tp-btn" type="button" title="Smaller text">A−</button>
+      <button id="biggerBtn" class="tp-btn" type="button" title="Bigger text">A+</button>
+      <button id="slowerBtn" class="tp-btn tp-auto" type="button" title="Slower">−</button>
+      <span id="speedLabel" class="tp-auto tp-speed"></span>
+      <button id="fasterBtn" class="tp-btn tp-auto" type="button" title="Faster">+</button>
+      <span id="status" class="tp-status"></span>
+      <button id="exitBtn" class="tp-btn" type="button">✕ Exit</button>
+    </div>
+  </div>
+
+  <style>
+    .tp-edit, .tp-ai, .tp-settings { display: grid; gap: 10px; }
+    .tp-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+    .tp-head .note, .tp-row .note { margin: 0; }
+    .tp-label { font-weight: 600; }
+    .tp-h2 { margin: 0; font-size: 1.1rem; }
+    .tp-ai .note, .tp-settings .note { margin: 0; }
+    #script { width: 100%; min-height: 340px; resize: vertical; box-sizing: border-box; padding: 14px 16px; border-radius: 14px; border: 1px solid var(--glass-edge); background: var(--glass-strong); color: var(--text); font: inherit; font-size: 1rem; line-height: 1.65; }
+    #script:focus { outline: none; border-color: color-mix(in srgb, var(--accent) 55%, transparent); }
+    #script:disabled { opacity: 0.7; }
+    .tp-row { align-items: center; }
+    .tp-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+    .tp-chip { padding: 6px 12px; border-radius: 99px; border: 1px solid var(--glass-edge); background: var(--glass-strong); color: var(--text); font: inherit; font-size: 0.84rem; cursor: pointer; }
+    .tp-chip:hover { border-color: color-mix(in srgb, var(--accent) 55%, transparent); }
+    .tp-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; }
+    .tp-grid label { display: grid; gap: 6px; font-weight: 600; font-size: 0.9rem; }
+    .tp-grid label span { font-weight: 500; color: var(--muted); }
+    .tp-grid .tp-check { display: flex; align-items: center; gap: 8px; font-weight: 500; }
+    .tp-grid input[type=range] { width: 100%; accent-color: var(--accent); }
+
+    .tp-prompter { position: fixed; inset: 0; z-index: 100; background: #0b0b0f; color: #f4f4f6; }
+    .tp-scroller { position: absolute; inset: 0; overflow-y: auto; scrollbar-width: none; }
+    .tp-scroller::-webkit-scrollbar { display: none; }
+    .tp-text { max-width: 1100px; margin: 0 auto; padding: 36vh 6vw 70vh; font-weight: 600; line-height: 1.45; font-family: Inter, system-ui, sans-serif; }
+    .tp-prompter.mirror .tp-text { transform: scaleX(-1); }
+    .tp-line { display: inline; padding: 0.05em 0.1em; border-radius: 0.2em; transition: background 0.2s, color 0.2s; color: #8b8b96; cursor: pointer; }
+    .tp-para { margin: 0 0 0.9em; }
+    .tp-line.cur { background: rgba(255, 214, 102, 0.16); color: #fff; box-shadow: 0 0 0 0.12em rgba(255, 214, 102, 0.16); }
+    .tp-line.done { color: #4a4a54; }
+    .w.said { color: #c9b26a; }
+    .tp-line.done .w.said { color: inherit; }
+    .tp-marker { position: absolute; left: 0; top: calc(36vh - 4px); border: 14px solid transparent; border-left: 18px solid #ffd666; z-index: 2; pointer-events: none; }
+    .tp-timer { position: absolute; top: 16px; right: 18px; z-index: 3; display: grid; justify-items: end; padding: 10px 16px; border-radius: 14px; background: rgba(255, 255, 255, 0.08); font-size: 1.9rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+    .tp-timer small { font-size: 0.8rem; font-weight: 500; color: #a1a1aa; }
+    .tp-timer.over span { color: #ff8a8a; }
+    .tp-bar { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 3; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: center; max-width: calc(100vw - 24px); padding: 8px; border-radius: 18px; background: rgba(30, 30, 38, 0.92); box-shadow: 0 8px 30px rgba(0, 0, 0, 0.5); transition: opacity 0.4s; }
+    .tp-prompter.idle .tp-bar { opacity: 0.12; }
+    .tp-btn { padding: 9px 14px; border: none; border-radius: 12px; background: rgba(255, 255, 255, 0.1); color: #fff; font: inherit; font-size: 0.92rem; font-weight: 600; cursor: pointer; }
+    .tp-btn:hover { background: rgba(255, 255, 255, 0.18); }
+    .tp-main { background: #ffd666; color: #1b1b22; min-width: 96px; }
+    .tp-main:hover { background: #ffe08a; }
+    .tp-sep { width: 1px; height: 24px; background: rgba(255, 255, 255, 0.15); margin: 0 4px; }
+    .tp-speed { color: #d4d4d8; font-size: 0.85rem; min-width: 72px; text-align: center; }
+    .tp-status { color: #a1a1aa; font-size: 0.85rem; padding: 0 6px; }
+    .tp-status.live { color: #7ee2a8; }
+    .tp-status.err { color: #ff8a8a; }
+    .tp-prompter:not(.auto) .tp-auto { display: none; }
+  </style>
+  <script src="teleprompter.js?v=20261209a"></script>
+</body>
+</html>
