@@ -64,7 +64,10 @@
           <p class="top-date">Practice your speech</p>
           <h1>Teleprompter</h1>
         </div>
-        <button id="presentBtn" class="btn" type="button">▶ Start prompter</button>
+        <div class="row tp-top-btns">
+          <button id="miniBtn" class="btn btn-ghost" type="button" title="Opens the prompter in its own small window that stays on top. Drag it right under your webcam.">⧉ Small window by camera</button>
+          <button id="presentBtn" class="btn" type="button">▶ Start prompter</button>
+        </div>
       </header>
 
       <section class="glass panel tp-edit">
@@ -114,6 +117,7 @@
           </label>
           <label class="tp-check"><input id="mirror" type="checkbox"> Mirror text (for a glass teleprompter)</label>
         </div>
+        <p class="note"><strong>Small window by camera</strong> opens the prompter in its own little window that stays on top of everything. Drag it to the very top of your screen, right under your webcam, so it looks like you're looking at the camera. (Chrome or Edge keep it on top; other browsers open a normal small window.)</p>
         <p class="note"><strong>Follow my voice</strong> listens through your microphone and moves along as you speak (Chrome, Edge or Safari). <strong>Steady speed</strong> scrolls at your speaking pace. The pace is also used for the time estimate until it learns how fast you talk.</p>
       </section>
     </div>
@@ -135,6 +139,7 @@
       <span id="speedLabel" class="tp-auto tp-speed"></span>
       <button id="fasterBtn" class="tp-btn tp-auto" type="button" title="Faster">+</button>
       <span id="status" class="tp-status"></span>
+      <button id="popBtn" class="tp-btn" type="button" title="Small window you can drag under your webcam">⧉ Small window</button>
       <button id="exitBtn" class="tp-btn" type="button">✕ Exit</button>
     </div>
   </div>
@@ -186,7 +191,19 @@
     .tp-status.live { color: #7ee2a8; }
     .tp-status.err { color: #ff8a8a; }
     .tp-prompter:not(.auto) .tp-auto { display: none; }
+    .tp-top-btns { gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+
+    /* Small window under the camera: text near the top, controls only on hover */
+    .tp-prompter.mini .tp-text { max-width: none; padding: 14vh 12px 85vh; line-height: 1.35; }
+    .tp-prompter.mini .tp-marker { top: calc(14vh - 2px); border-width: 7px; border-left-width: 9px; }
+    .tp-prompter.mini .tp-timer { top: 4px; right: 6px; padding: 3px 8px; border-radius: 8px; font-size: 0.85rem; background: rgba(0, 0, 0, 0.55); }
+    .tp-prompter.mini .tp-timer small { display: none; }
+    .tp-prompter.mini .tp-bar { bottom: 4px; gap: 3px; padding: 4px; border-radius: 10px; opacity: 0; max-width: calc(100vw - 8px); }
+    .tp-prompter.mini:hover .tp-bar, .tp-prompter.mini .tp-bar:focus-within { opacity: 1; }
+    .tp-prompter.mini .tp-btn { padding: 4px 8px; border-radius: 8px; font-size: 0.75rem; }
+    .tp-prompter.mini .tp-main { min-width: 0; }
+    .tp-prompter.mini .tp-sep, .tp-prompter.mini .tp-speed, .tp-prompter.mini .tp-status, .tp-prompter.mini #restartBtn, .tp-prompter.mini #timerBtn { display: none; }
   </style>
-  <script src="teleprompter.js?v=20261209a"></script>
+  <script src="teleprompter.js?v=20261210a"></script>
 </body>
 </html>

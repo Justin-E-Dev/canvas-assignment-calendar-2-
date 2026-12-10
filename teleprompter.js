@@ -6,7 +6,9 @@
 // POST /api/gemini { action: "rewrite", script, instruction, selection? }, which streams
 // text back as {"t":…} lines like the other Gemini features.
 (function () {
-  const $ = (id) => document.getElementById(id);
+  // The prompter can move into a small window of its own, so look inside it too.
+  const prompterEl = document.getElementById("prompter");
+  const $ = (id) => document.getElementById(id) || prompterEl.querySelector("#" + id);
   const KEY = "teleprompter.v1";
   const saved = (() => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } })();
   const st = {
@@ -16,6 +18,7 @@
     mode: saved.mode || "voice",
     mirror: !!saved.mirror,
     showTimer: saved.showTimer !== false,
+    miniSize: saved.miniSize || 22,
   };
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch { /* storage full or off */ } };
 
@@ -182,6 +185,9 @@
   let running = false;
   let elapsed = 0, lastTick = 0, startPos = 0;
   let curLine = -1;
+  // The small window (picture-in-picture or popup) the prompter has moved into, if any.
+  let mini = null;
+  const markAt = () => (mini ? 0.14 : 0.36); // how far down the reading line sits
 
   const norm = (w) => w.toLowerCase().replace(/[’']/g, "").replace(/[^\p{L}\p{N}]+/gu, "");
 
@@ -216,7 +222,10 @@
   }
 
   function applyLook() {
-    textEl.style.fontSize = st.size + "px";
+    textEl.style.fontSize = (mini ? st.miniSize : st.size) + "px";
+    P.classList.toggle("mini", !!mini);
+    $("popBtn").textContent = mini ? "⤢ Full screen" : "⧉ Small window";
+    $("popBtn").title = mini ? "Back to the big prompter" : "Small window you can drag under your webcam";
     P.classList.toggle("mirror", st.mirror);
     P.classList.toggle("auto", st.mode === "auto");
     $("timer").classList.toggle("hidden", !st.showTimer);
@@ -252,12 +261,26 @@
       const next = words[i + 1].el.offsetTop;
       y += (next - y) * (pos - i);
     }
-    return Math.max(0, y - scroller.clientHeight * 0.36 + 6);
+    return Math.max(0, y - scroller.clientHeight * markAt() + 6);
+  }
+
+  // Runs frames in whichever window shows the prompter (the small window has its own clock,
+  // and a hidden main tab would slow down), restarting the loop when it moves.
+  let loopId = 0;
+  function kick() {
+    const id = ++loopId;
+    const win = (mini && mini.win) || window;
+    lastTick = 0;
+    const step = (t) => {
+      if (id !== loopId || P.classList.contains("hidden")) return;
+      frame(t);
+      win.requestAnimationFrame(step);
+    };
+    win.requestAnimationFrame(step);
   }
 
   function frame(t) {
-    if (P.classList.contains("hidden")) return;
-    const dt = lastTick ? Math.min(0.25, (t - lastTick) / 1000) : 0;
+    const dt = lastTick ? Math.max(0, Math.min(0.25, (t - lastTick) / 1000)) : 0;
     lastTick = t;
     if (running) {
       elapsed += dt;
@@ -272,7 +295,6 @@
     const diff = scrollTarget - cur;
     if (Math.abs(diff) > 0.5 && !userScrolling) scroller.scrollTop = cur + diff * Math.min(1, dt * (st.mode === "auto" ? 12 : 6));
     updateTimer();
-    requestAnimationFrame(frame);
   }
 
   // ---------- Time left ----------
@@ -414,7 +436,7 @@
     clearTimeout(userTimer);
     userTimer = setTimeout(() => {
       userScrolling = false;
-      const y = scroller.scrollTop + scroller.clientHeight * 0.36;
+      const y = scroller.scrollTop + scroller.clientHeight * markAt();
       let i = words.findIndex((w) => w.el.offsetTop + w.el.offsetHeight > y);
       if (i < 0) i = words.length - 1;
       pos = Math.max(0, i);
@@ -429,34 +451,94 @@
     if (w) { pos = Number(w.dataset.i); idleSoon(); }
   });
 
-  function openPrompter() {
+  function openPrompter(small) {
     st.script = ta.value;
     save();
     if (!st.script.trim()) { ta.focus(); ta.placeholder = "Type or paste your speech here first, then press Start prompter."; return; }
     build();
-    applyLook();
     pos = 0; elapsed = 0; rate = null; saidUpTo = 0; curLine = -1; lastTick = 0;
     P.classList.remove("hidden");
+    setStatus(st.mode === "voice" ? (SR ? "Press Start, then speak" : "Press Start") : "Press Start");
+    if (small === true) { applyLook(); popOut(); return; }
+    applyLook();
     document.body.style.overflow = "hidden";
     if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {});
-    setStatus(st.mode === "voice" ? (SR ? "Press Start, then speak" : "Press Start") : "Press Start");
     scroller.scrollTop = 0;
-    requestAnimationFrame(frame);
+    kick();
   }
 
   function closePrompter() {
     stop();
+    if (mini) { const w = mini.win; mini.closing = true; popIn(); try { w.close(); } catch { /* already closed */ } }
     P.classList.add("hidden");
     document.body.style.overflow = "";
     if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
   }
 
-  $("presentBtn").addEventListener("click", openPrompter);
+  // ---------- Small window by the camera ----------
+  // Chrome and Edge can open an always-on-top window (Document Picture-in-Picture) that you can
+  // drag anywhere, e.g. right under the webcam. Other browsers get a small ordinary popup.
+  async function popOut() {
+    if (mini) return;
+    const W = 420, H = 240;
+    let win = null, onTop = false;
+    try {
+      if (window.documentPictureInPicture) {
+        win = await window.documentPictureInPicture.requestWindow({ width: W, height: H });
+        onTop = true;
+      }
+    } catch { win = null; }
+    if (!win) {
+      const left = Math.max(0, Math.round((screen.availWidth - W) / 2));
+      win = window.open("", "teleprompter-mini", `popup,width=${W},height=${H},left=${left},top=0`);
+    }
+    if (!win) { setStatus("Your browser blocked the small window. Allow popups for this site.", "err"); kick(); return; }
+    if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
+    const d = win.document;
+    d.title = "Teleprompter";
+    // Bring the page's styles along.
+    for (const el of document.querySelectorAll('link[rel="stylesheet"], style')) d.head.appendChild(el.cloneNode(true));
+    d.body.style.cssText = "margin:0;background:#0b0b0f;overflow:hidden";
+    d.body.appendChild(P);
+    d.addEventListener("keydown", onKey);
+    mini = { win, onTop };
+    win.addEventListener("pagehide", () => { if (mini && mini.win === win && !mini.closing) popIn(); });
+    document.body.style.overflow = "";
+    applyLook();
+    if (!onTop) setStatus("Drag this window under your camera");
+    kick();
+  }
+
+  // Puts the prompter back into the page (when the small window closes or you ask for full screen).
+  function popIn() {
+    if (!mini) return;
+    mini = null;
+    document.body.appendChild(P);
+    applyLook();
+    if (!P.classList.contains("hidden")) document.body.style.overflow = "hidden";
+    kick();
+  }
+
+  $("popBtn").addEventListener("click", () => {
+    if (!mini) { popOut(); return; }
+    const w = mini.win;
+    mini.closing = true;
+    popIn();
+    try { w.close(); } catch { /* already closed */ }
+    if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {});
+  });
+
+  $("presentBtn").addEventListener("click", () => openPrompter());
+  $("miniBtn").addEventListener("click", () => openPrompter(true));
   $("exitBtn").addEventListener("click", closePrompter);
   $("playBtn").addEventListener("click", () => (running ? stop() : start()));
   $("restartBtn").addEventListener("click", () => { restart(); scroller.scrollTop = 0; });
   $("timerBtn").addEventListener("click", () => { st.showTimer = !st.showTimer; save(); applyLook(); });
-  const resize = (d) => { st.size = Math.max(24, Math.min(110, st.size + d)); $("size").value = st.size; showSettings(); save(); applyLook(); };
+  const resize = (d) => {
+    if (mini) st.miniSize = Math.max(12, Math.min(60, st.miniSize + Math.sign(d) * 2));
+    else { st.size = Math.max(24, Math.min(110, st.size + d)); $("size").value = st.size; showSettings(); }
+    save(); applyLook();
+  };
   $("smallerBtn").addEventListener("click", () => resize(-4));
   $("biggerBtn").addEventListener("click", () => resize(4));
   const speed = (d) => { st.wpm = Math.max(60, Math.min(260, st.wpm + d)); $("wpm").value = st.wpm; showSettings(); updateStats(); save(); applyLook(); };
@@ -464,8 +546,10 @@
   $("fasterBtn").addEventListener("click", () => speed(10));
 
   // Keyboard: Space start/pause, T timer, ↑/↓ move a sentence, +/− text size, Esc exit.
-  document.addEventListener("keydown", (e) => {
+  function onKey(e) {
     if (P.classList.contains("hidden")) return;
+    // Keys only count in the window the prompter is in (so typing in the page still works).
+    if ((e.target.ownerDocument || e.target) !== P.ownerDocument) return;
     if (e.key === " ") { e.preventDefault(); running ? stop() : start(); }
     else if (e.key === "Escape") closePrompter();
     else if (e.key === "t" || e.key === "T") $("timerBtn").click();
@@ -477,5 +561,6 @@
     else if (e.key === "-") resize(-4);
     else return;
     idleSoon();
-  });
+  }
+  document.addEventListener("keydown", onKey);
 })();
