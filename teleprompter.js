@@ -354,7 +354,11 @@
       st.mode = "auto"; save(); $("mode").value = "auto"; applyLook();
       return startAuto();
     }
-    rec = new SR();
+    // Listen from the window the prompter is in: Chrome can stop listening for a page you're
+    // not looking at, and the small window is the one you're using.
+    const win = P.ownerDocument.defaultView || window;
+    const Rec = win.SpeechRecognition || win.webkitSpeechRecognition || SR;
+    const r = rec = new Rec();
     rec.continuous = true;
     rec.interimResults = true;
     rec.lang = navigator.language || "en-US";
@@ -368,6 +372,7 @@
       setStatus("● Listening", "live");
     };
     rec.onerror = (e) => {
+      if (rec !== r) return;
       if (e.error === "not-allowed" || e.error === "service-not-allowed") {
         setStatus("Microphone blocked. Allow it in the address bar, then press Start.", "err");
         stop();
@@ -377,11 +382,20 @@
     };
     rec.onend = () => {
       // Browsers stop listening after a pause; start again while we're running.
-      if (listening) setTimeout(() => { if (listening) try { rec.start(); } catch { /* already started */ } }, 150);
+      if (listening && rec === r) setTimeout(() => { if (listening && rec === r) try { r.start(); } catch { /* already started */ } }, 150);
     };
     listening = true;
     try { rec.start(); } catch { /* already started */ }
     setStatus("● Listening, start speaking", "live");
+  }
+
+  // After the prompter moves between windows, listen again from the new one.
+  function relisten() {
+    if (!running || st.mode !== "voice" || !rec) return;
+    const old = rec;
+    rec = null;
+    try { old.abort(); } catch { /* not running */ }
+    startVoice();
   }
 
   function startAuto() {
@@ -482,6 +496,8 @@
     if (mini) return;
     const W = 420, H = 240;
     let win = null, onTop = false;
+    // Leave full screen first, or the small window can open inside the full-screen space.
+    if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
     try {
       if (window.documentPictureInPicture) {
         win = await window.documentPictureInPicture.requestWindow({ width: W, height: H });
@@ -492,12 +508,20 @@
       const left = Math.max(0, Math.round((screen.availWidth - W) / 2));
       win = window.open("", "teleprompter-mini", `popup,width=${W},height=${H},left=${left},top=0`);
     }
-    if (!win) { setStatus("Your browser blocked the small window. Allow popups for this site.", "err"); kick(); return; }
-    if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
+    if (!win) {
+      setStatus("Your browser blocked the small window. Allow popups for this site.", "err");
+      document.body.style.overflow = "hidden";
+      kick();
+      return;
+    }
     const d = win.document;
     d.title = "Teleprompter";
     // Bring the page's styles along.
-    for (const el of document.querySelectorAll('link[rel="stylesheet"], style')) d.head.appendChild(el.cloneNode(true));
+    for (const el of document.querySelectorAll('link[rel="stylesheet"], style')) {
+      const c = el.cloneNode(true);
+      if (el.href) c.href = el.href; // full address, so it loads from the blank window too
+      d.head.appendChild(c);
+    }
     d.body.style.cssText = "margin:0;background:#0b0b0f;overflow:hidden";
     d.body.appendChild(P);
     d.addEventListener("keydown", onKey);
@@ -507,6 +531,13 @@
     applyLook();
     if (!onTop) setStatus("Drag this window under your camera");
     kick();
+    relisten();
+    // Ask for the microphone here in the main tab, where the browser can show its question.
+    if (st.mode === "voice" && navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+      navigator.mediaDevices.getUserMedia({ audio: true }).then((s) => s.getTracks().forEach((t) => t.stop())).catch(() => {
+        setStatus("Microphone blocked. Allow it in the main tab's address bar, then press Start.", "err");
+      });
+    }
   }
 
   // Puts the prompter back into the page (when the small window closes or you ask for full screen).
@@ -517,6 +548,7 @@
     applyLook();
     if (!P.classList.contains("hidden")) document.body.style.overflow = "hidden";
     kick();
+    relisten();
   }
 
   $("popBtn").addEventListener("click", () => {
